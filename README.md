@@ -1,0 +1,112 @@
+# Major 00–99
+
+An offline Android flashcard trainer for a 00–99 peg list (Major system style), built to learn *how well* you know each card, not just *whether* you do.
+
+- **Works with no internet.** All data lives on the phone (IndexedDB). Fonts are bundled.
+- **Two speeds.** ⚡ *Insta*: tap before the bar runs out (default 3 s) or it counts as not known. *No limit*: think, then rate Forgot / Hard / Good / Easy.
+- **Two directions.** Number → picture and picture → number (keypad or 4 choices) are tracked as separate skills.
+- **Smart reminders.** Local notifications planned from the memory model ("12 cards ready to review · fading first: 47 · 87 · 15").
+- **Everything is logged and exportable** (CSV or JSON, per table), and cards can be edited by hand or imported/patched from CSV/JSON, e.g. output from an AI chat.
+
+## Install on the phone
+
+Every push to `main` builds an APK in GitHub Actions and publishes it as the **latest release**:
+
+```
+https://github.com/abdullayev-tech/major-sys/releases/latest/download/major99.apk
+```
+
+Open that link on the phone and install (allow "install unknown apps" for your browser once). Installing a newer build over the old one **keeps all progress**, as long as every build is signed with the same key (see below).
+
+The APK is also attached to each workflow run under *Artifacts*.
+
+### Signing (one-time setup)
+
+Android only lets an update install over an existing app if both are signed with the same key. The key lives outside git (`keys/`, ignored) and CI reads it from repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -i keys/release.p12` |
+| `ANDROID_KEYSTORE_PASSWORD` | from `keys/keystore.env` |
+| `ANDROID_KEY_ALIAS` | `major99` |
+
+```sh
+gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -i keys/release.p12)
+gh secret set ANDROID_KEYSTORE_PASSWORD --body "$(grep PASSWORD keys/keystore.env | cut -d= -f2)"
+gh secret set ANDROID_KEY_ALIAS --body major99
+```
+
+**Back up `keys/` somewhere safe** (password manager, private drive). If it is lost, the next APK can't update the installed app; you would export a full backup in the app, uninstall, install, and restore.
+
+Without the secrets the workflow still builds, but with a throw-away debug key (it warns you).
+
+## How the "brain" works
+
+Code: [src/core/](src/core/). Tests: [tests/core.test.ts](tests/core.test.ts).
+
+**1. Memory, per card *and* per direction (FSRS-5).** Each facet (`07:n2i`, `07:i2n`) has a *stability* S (days until recall chance falls to 90 %) and a *difficulty* D (1–10). Recall chance after t days is `R = (1 + 19/81 · t/S)^-0.5`. Successes grow S (more when the recall was harder, i.e. R was lower), misses shrink it. This is the FSRS-5 model modern Anki uses, with its published default weights ([fsrs.ts](src/core/fsrs.ts)).
+- *Same-day repeats* (drills, retries in a round) use FSRS's short-term rule, damped by S^-0.1 so drilling a card ten times in one afternoon can't fake a month of memory.
+- *Personal memory factor k*: once a day the app fits k by maximum likelihood on your own reviews after gaps of 1+ day (shrunk toward 1 while data is thin). k > 1 means your memory holds longer than average, so reviews are spaced further apart. When k moves, the whole history is replayed.
+
+**2. Speed (fluency).** Every tap is timed: *recall time* (card shown → first tap / first digit / choice) and *decision time* (→ rating button). Recall times feed a smoothed log-latency per facet. This is how the app tells "known" apart from "instant".
+
+**3. The rating the model gets is not always the button you pressed** ([memory.ts](src/core/memory.ts)):
+
+| Situation | Rating used |
+| --- | --- |
+| "Easy" but recall took > 6 s | Good (*easy-but-slow*) |
+| "Good" but recall took > 15 s | Hard |
+| "Easy" within 1.5 s | Easy + 20 % stability bonus (*easy-instant*) |
+| Insta: tapped in the first half of the bar | Easy |
+| Insta: no tap in time | Forgot (*timeout*) |
+| Picture → number: right within 2 s / 6 s / slower | Easy / Good / Hard |
+| Wrong number | Forgot, and the confusion pair is recorded |
+
+Both the pressed button (`raw`) and the rating used (`rating`, `reason`) are logged.
+
+**4. Strength score (0–100) per card**: 40 % recall chance now + 20 % recall chance 14 days from now (so a card learned yesterday doesn't look as strong as one that has held for months) + 25 % speed + 15 % recent accuracy (weighted to the latest answers). Both directions are combined with more weight on the weaker one. *Solid* needs stability of 1+ week; *mastered* needs a score of 85+ **and** stability of 3+ weeks.
+
+**5. Which cards a round gets** ([scheduler.ts](src/core/scheduler.ts)):
+- *Smart round*: cards whose recall chance has fallen to your target (most forgotten first), then the untested direction of cards you know, then new cards up to the daily cap. **Known cards are never used as filler.** If nothing is due, the round is empty, which fixes the old "Easy 10 times and it still comes back" problem.
+- *Weakest 10 / 30 / 50*: ranked by weakness (low score, lapses, fading); mastered cards are excluded.
+- *New +10 / +20 / all*, ignoring the daily cap. *Range*: any span, e.g. a fast Insta placement run over 00–79 you already know (fast answers send them weeks out).
+- *Mix-ups*: pairs you confused, back to back. Smart and weak rounds also slot a card's main confusion partner right after it.
+- A miss comes back 3 cards later, then 5, at most twice per round.
+- Every answer is saved the instant it's given; closing the app at 23/40 loses nothing.
+
+**6. Diagnoses and insights** ([analytics.ts](src/core/analytics.ts)). Per card: *leech* (forgotten 4+ times → change the picture), *mixed up with XX*, *slow but sure*, *one-way* (strong one direction only), *over-confident Easy*, *fading*, *automatic*. Across the deck: weakest digit/letter, which picture types stick for you (Letters vs Number fact vs Shape...), best time of day, fatigue point inside a round, insta-vs-thinking gap, honesty of your "Easy", week-on-week speed, rounds abandoned.
+
+**7. Reminders** ([notify.ts](src/core/notify.ts)). The app knows each card's forgetting curve, so it can predict how many cards will be due at any future time. On every change and when the app goes to the background it re-plans the next 7 days: your chosen times, only when something is due (one daily "learn new" nudge while new cards remain), skipped when you already practised today, plus one *fading alert* when 10+ cards fade with no reminder coming within 8 hours (never in quiet hours). Reminder taps are logged.
+
+## Your data
+
+Settings → *Your data*. Send files to the share sheet (Drive, Telegram...) or straight to `Documents/Major99/`.
+
+| Export | One row per |
+| --- | --- |
+| `card_stats` | number: level, score, recall now, stability, difficulty, fluency, typical time, insta hits, lapses, confusions, diagnosis |
+| `reviews` | answer: `shownAt`, `actAt`, `ratedAt`, `recallMs`, `decideMs`, `limitMs`, `timedOut`, `answer`, `raw`, `rating`, `reason`, model state before/after (`rBefore`, `sBefore`, `sAfter`, `ivDays`...), `pos` in round, `repeat`, hour, weekday |
+| `sessions` | round: focus, speed, direction, planned vs answered, abandoned |
+| `facets` | raw memory state per number and direction |
+| `cards` | card content (re-importable) |
+| `events` | app open/resume/pause, reminder taps, edits, imports, exports, setting changes |
+
+*Full backup* writes everything to one JSON file; *Restore a full backup* reads it back.
+
+## Editing cards
+
+- **By hand**: Cards → tap a card → *Edit card*. A changed picture can optionally reset that card's memory (its history stays in the log).
+- **Import / patch**: paste or pick CSV / JSON. Columns: `n, title, scene, link, type, risk, watch, backup, notes`; only `n` is required, and aliases like `number`, `name`, `connection` work. *Patch* changes only non-empty fields; *Replace* overwrites all of them; `-` clears a field. You see every change before it's applied. Excel's `7` for `07` and `;`-separated CSVs are handled.
+- **With an AI**: *Copy prompt + my cards* puts a ready-made prompt (format, rules, your letter code, your current list) on the clipboard. Paste it into any chat, say what you want, and paste the answer back into Import.
+
+## Develop
+
+```sh
+npm install
+npm run dev        # browser at http://localhost:5173 (no reminders/haptics there)
+npm test           # unit tests
+npm run build      # type-check + bundle into dist/
+npx cap sync android && (cd android && ./gradlew assembleRelease)   # needs JDK 21 + Android SDK
+```
+
+Stack: Capacitor 8 (Android shell), Preact + TypeScript, Vite, IndexedDB. Plugins: local-notifications, filesystem, share, clipboard, haptics, app.

@@ -1,0 +1,315 @@
+/*
+ * App state + persistence. Every answer is written to the database the moment
+ * it is given, so closing the app mid-round (23/40) loses nothing.
+ */
+import { useEffect, useState } from 'preact/hooks';
+import DEFAULT_CARDS from '../data/default-cards.json';
+import { dayKey } from './analytics';
+import * as db from './db';
+import { fitK } from './fsrs';
+import type { Backup, Change } from './io';
+import { applyAnswer, blankFacet, replay, type Answer, type Tuning } from './memory';
+import type { Ctx } from './scheduler';
+import type { AppEvent, Card, Dir, DirSetting, Facet, Focus, Meta, Review, Session, Settings, Speed } from './types';
+import { DAY, NUMS } from './types';
+
+export const DEFAULT_SETTINGS: Settings = {
+  speed: 'slow', dir: 'mix', i2nInput: 'keypad', roundSize: 20, newPerDay: 20, newOrder: 'seq',
+  rangeFrom: 0, rangeTo: 99, instaMs: 3000, readMs: 1000, retention: 0.9, maxIvDays: 365,
+  letters: ['V', 'T', 'N', 'M', 'X', 'S', 'G', 'Z', 'B', 'Q'], theme: 'system', haptics: true,
+  reminders: { enabled: false, times: ['09:00', '20:30'], onlyWhenDue: true, wave: true, waveSize: 10, quietFrom: '22:30', quietTo: '08:00' },
+};
+const DEFAULT_META: Meta = { k: 1, kN: 0, kFitAt: 0, installedAt: 0, lastBackupAt: 0, schema: 1 };
+
+export interface State {
+  ready: boolean;
+  error: string;
+  cards: Record<string, Card>;
+  facets: Record<string, Facet>;
+  reviews: Review[];
+  sessions: Session[];
+  settings: Settings;
+  meta: Meta;
+  resets: Record<string, number>; // n → time its memory was reset (older reviews ignored on replay)
+  firstSeen: Record<string, number>;
+  v: number;
+}
+
+export const S: State = {
+  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
+  resets: {}, firstSeen: {}, v: 0,
+};
+
+const listeners = new Set<() => void>();
+export function changed() { S.v++; listeners.forEach((l) => l()); }
+export function useStore(): State {
+  const [, set] = useState(0);
+  useEffect(() => { const l = () => set((x) => x + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []);
+  return S;
+}
+
+let afterChange: (() => void) | null = null;
+/** Hook for side effects (notification rescheduling) after data changes. */
+export const onDataChange = (fn: () => void) => { afterChange = fn; };
+const poke = () => { try { afterChange?.(); } catch { /* ignore */ } };
+
+export const defaultCards = (): Card[] => (DEFAULT_CARDS as Omit<Card, 'updatedAt'>[]).map((c) => ({ ...c, updatedAt: 0 }));
+
+function mergeSettings(x: Partial<Settings> | undefined): Settings {
+  const s = { ...DEFAULT_SETTINGS, ...(x || {}) } as Settings;
+  s.reminders = { ...DEFAULT_SETTINGS.reminders, ...(x?.reminders || {}) };
+  if (!Array.isArray(s.letters) || s.letters.length !== 10) s.letters = DEFAULT_SETTINGS.letters.slice();
+  return s;
+}
+
+export async function init(): Promise<void> {
+  try {
+    db.persistStorage();
+    const [cards, facets, reviews, sessions, settings, meta, resets] = await Promise.all([
+      db.getAll<Card>('cards'), db.getAll<Facet>('facets'), db.getAll<Review>('reviews'), db.getAll<Session>('sessions'),
+      db.getKV<Settings>('settings'), db.getKV<Meta>('meta'), db.getKV<Record<string, number>>('resets'),
+    ]);
+    const byN: Record<string, Card> = {};
+    cards.forEach((c) => { byN[c.n] = c; });
+    const missing = defaultCards().filter((c) => !byN[c.n]);
+    if (missing.length) { await db.write([{ t: 'cards', put: missing }]); missing.forEach((c) => { byN[c.n] = c; }); }
+    S.cards = byN;
+    S.facets = {};
+    facets.forEach((f) => { S.facets[f.id] = { ...blankFacet(f.n, f.dir), ...f }; });
+    S.reviews = reviews.sort((a, b) => a.ts - b.ts);
+    S.sessions = sessions.sort((a, b) => a.startedAt - b.startedAt);
+    S.settings = mergeSettings(settings);
+    S.meta = { ...DEFAULT_META, ...(meta || {}) };
+    if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); await db.setKV('meta', S.meta); }
+    S.resets = resets || {};
+    rebuildFirstSeen();
+    await closeAbandoned();
+    S.ready = true;
+    changed();
+    await maybeRefit();
+  } catch (e) {
+    S.error = String((e as Error)?.message || e);
+    S.ready = true;
+    changed();
+  }
+}
+
+function rebuildFirstSeen() {
+  S.firstSeen = {};
+  for (const r of S.reviews) {
+    if ((S.resets[r.n] || 0) >= r.ts) continue;
+    if (!(r.n in S.firstSeen)) S.firstSeen[r.n] = r.ts;
+  }
+}
+
+/** Rounds left open because the app was closed: mark them, keep every answer. */
+async function closeAbandoned() {
+  const open = S.sessions.filter((s) => !s.endedAt);
+  if (!open.length) return;
+  for (const s of open) {
+    const last = S.reviews.filter((r) => r.session === s.id).pop();
+    s.endedAt = last ? last.ts : s.startedAt;
+    s.abandoned = true;
+  }
+  await db.write([{ t: 'sessions', put: open }]);
+}
+
+export function tuning(): Tuning {
+  return { k: S.meta.k, retention: S.settings.retention, maxIvDays: S.settings.maxIvDays };
+}
+
+export function ctx(now = Date.now()): Ctx {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const newToday = Object.values(S.firstSeen).filter((t) => t >= start.getTime()).length;
+  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday };
+}
+
+export async function logEvent(type: string, data: unknown = {}) {
+  const e: AppEvent = { ts: Date.now(), type, data: JSON.stringify(data) };
+  try { await db.write([{ t: 'events', add: [e] }]); } catch { /* logging must never break the app */ }
+}
+
+/* ---------------- rounds ---------------- */
+
+export async function startSession(focus: Focus, speed: Speed, dir: DirSetting, planned: number): Promise<Session> {
+  const s: Session = {
+    id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, startedAt: Date.now(), endedAt: 0,
+    focus, speed, dir, planned, answered: 0, firstTry: 0, firstOk: 0, abandoned: false,
+  };
+  S.sessions.push(s);
+  await db.write([{ t: 'sessions', put: [s] }]);
+  return s;
+}
+
+export async function recordAnswer(session: Session, a: Answer): Promise<{ review: Review; facet: Facet; before: Facet }> {
+  const id = `${a.n}:${a.dir}`;
+  const before = S.facets[id] || blankFacet(a.n, a.dir);
+  const { facet, review } = applyAnswer(before, a, tuning());
+  S.facets[id] = facet;
+  if (!(a.n in S.firstSeen)) S.firstSeen[a.n] = a.ratedAt;
+  session.answered++;
+  if (a.repeat === 0) { session.firstTry++; if (review.rating >= 2) session.firstOk++; }
+  const ids = await db.write([{ t: 'reviews', add: [review] }, { t: 'facets', put: [facet] }, { t: 'sessions', put: [session] }]);
+  review.id = ids[0];
+  S.reviews.push(review);
+  changed();
+  return { review, facet, before };
+}
+
+export async function endSession(session: Session, abandoned: boolean) {
+  session.endedAt = Date.now();
+  session.abandoned = abandoned && session.answered < session.planned;
+  await db.write([{ t: 'sessions', put: [session] }]);
+  changed();
+  poke();
+}
+
+/* ---------------- settings & cards ---------------- */
+
+export async function saveSettings(patch: Partial<Settings>) {
+  const prev = S.settings;
+  S.settings = mergeSettings({ ...prev, ...patch, reminders: { ...prev.reminders, ...(patch.reminders || {}) } });
+  await db.setKV('settings', S.settings);
+  logEvent('settings_change', patch);
+  changed();
+  poke();
+}
+
+export async function saveMeta(patch: Partial<Meta>) {
+  S.meta = { ...S.meta, ...patch };
+  await db.setKV('meta', S.meta);
+  changed();
+}
+
+async function resetMemoryOf(ns: string[], now: number) {
+  const del: string[] = [];
+  for (const n of ns) {
+    S.resets[n] = now;
+    delete S.firstSeen[n];
+    for (const d of ['n2i', 'i2n'] as Dir[]) { delete S.facets[`${n}:${d}`]; del.push(`${n}:${d}`); }
+  }
+  await db.write([{ t: 'facets', del }, { t: 'kv', put: [{ key: 'resets', value: S.resets }] }]);
+}
+
+export async function saveCard(card: Card, resetMemory: boolean) {
+  const now = Date.now();
+  const prev = S.cards[card.n];
+  const next = { ...card, updatedAt: now };
+  S.cards[card.n] = next;
+  await db.write([{ t: 'cards', put: [next] }]);
+  if (resetMemory) await resetMemoryOf([card.n], now);
+  logEvent('card_edit', { n: card.n, before: prev, after: next, resetMemory });
+  changed();
+  poke();
+}
+
+export async function applyCardChanges(cards: Card[], changes: Change[], resetNs: string[], source: string) {
+  const now = Date.now();
+  await db.write([{ t: 'cards', put: cards }]);
+  cards.forEach((c) => { S.cards[c.n] = c; });
+  if (resetNs.length) await resetMemoryOf(resetNs, now);
+  logEvent('import_cards', { source, changes, resetNs });
+  changed();
+  poke();
+}
+
+export async function restoreDefaultCards(ns: string[]) {
+  const defs = defaultCards().filter((c) => ns.includes(c.n)).map((c) => ({ ...c, updatedAt: Date.now() }));
+  await db.write([{ t: 'cards', put: defs }]);
+  defs.forEach((c) => { S.cards[c.n] = c; });
+  logEvent('cards_default', { ns });
+  changed();
+}
+
+/* ---------------- model maintenance ---------------- */
+
+/** Replay the whole review log through the current algorithm (after k changes, imports or restores). */
+export async function recompute(): Promise<number> {
+  const t = tuning();
+  const groups = new Map<string, Review[]>();
+  for (const r of S.reviews) {
+    if ((S.resets[r.n] || 0) >= r.ts) continue;
+    const id = `${r.n}:${r.dir}`;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id)!.push(r);
+  }
+  const facets: Record<string, Facet> = {};
+  for (const [id, rs] of groups) { const [n, dir] = id.split(':') as [string, Dir]; facets[id] = replay(n, dir, rs, t); }
+  S.facets = facets;
+  rebuildFirstSeen();
+  await db.write([{ t: 'facets', clear: true, put: Object.values(facets) }]);
+  changed();
+  poke();
+  return groups.size;
+}
+
+/** Fit the personal memory factor once a day when there is new long-gap data. */
+export async function maybeRefit(force = false): Promise<{ k: number; n: number; raw: number } | null> {
+  if (!force && Date.now() - S.meta.kFitAt < DAY) return null;
+  const rows = S.reviews
+    .filter((r) => r.elapsedDays >= 1 && r.sBefore > 0 && !(r.speed === 'insta' && r.timedOut))
+    .map((r) => ({ elapsed: r.elapsedDays, s: r.sBefore, ok: r.rating >= 2 }));
+  const fit = fitK(rows);
+  const old = S.meta.k;
+  await saveMeta({ k: fit.k, kN: fit.n, kFitAt: Date.now() });
+  if (Math.abs(fit.k - old) >= 0.05) await recompute();
+  return fit;
+}
+
+/* ---------------- resets, backup ---------------- */
+
+export async function resetMemoryAll() {
+  await resetMemoryOf(NUMS, Date.now());
+  S.facets = {};
+  await db.write([{ t: 'facets', clear: true }]);
+  logEvent('reset_memory', {});
+  changed();
+  poke();
+}
+
+export async function eraseEverything() {
+  await db.write([
+    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true },
+    { t: 'cards', clear: true, put: defaultCards() }, { t: 'kv', clear: true },
+  ]);
+  S.facets = {}; S.reviews = []; S.sessions = []; S.resets = {}; S.firstSeen = {};
+  S.cards = Object.fromEntries(defaultCards().map((c) => [c.n, c]));
+  S.settings = mergeSettings(undefined);
+  S.meta = { ...DEFAULT_META, installedAt: Date.now() };
+  await db.setKV('meta', S.meta);
+  changed();
+  poke();
+}
+
+export async function fullBackup(): Promise<Backup> {
+  const events = await db.getAll<AppEvent>('events');
+  return {
+    app: 'major-sys', schema: 1, exportedAt: new Date().toISOString(), settings: S.settings, meta: { ...S.meta, resets: S.resets },
+    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events },
+  };
+}
+
+export async function restoreBackup(b: Backup) {
+  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[] };
+  const meta = { ...DEFAULT_META, ...((b.meta as Partial<Meta>) || {}) };
+  const resets = ((b.meta as { resets?: Record<string, number> })?.resets) || {};
+  await db.write([
+    { t: 'cards', clear: true, put: t.cards },
+    { t: 'facets', clear: true, put: t.facets || [] },
+    { t: 'reviews', clear: true, put: t.reviews },
+    { t: 'sessions', clear: true, put: t.sessions || [] },
+    { t: 'events', clear: true, put: t.events || [] },
+    { t: 'kv', clear: true, put: [{ key: 'settings', value: mergeSettings(b.settings as Settings) }, { key: 'meta', value: meta }, { key: 'resets', value: resets }] },
+  ]);
+  await init();
+  if (!t.facets?.length && t.reviews.length) await recompute();
+  logEvent('restore_backup', { exportedAt: b.exportedAt, reviews: t.reviews.length });
+  poke();
+}
+
+export function practicedToday(now = Date.now()): boolean {
+  const k = dayKey(now);
+  const last = S.reviews[S.reviews.length - 1];
+  return !!last && dayKey(last.ts) === k;
+}

@@ -1,0 +1,146 @@
+/* Shared types. Every interface that is stored is also an exportable table. */
+
+export type Dir = 'n2i' | 'i2n';          // Number → Picture  |  Picture → Number
+export type DirSetting = Dir | 'mix';
+export type Speed = 'insta' | 'slow';     // 2–3 s reflex  |  unlimited thinking
+export type Input = 'flip' | 'keypad' | 'choice';
+export type Rating = 1 | 2 | 3 | 4;       // Again | Hard | Good | Easy
+export type Focus = 'smart' | 'weak' | 'new' | 'range' | 'confusions' | 'list';
+
+/** Card content: what the user edits and imports. */
+export interface Card {
+  n: string;        // "00".."99"
+  title: string;    // the picture, short ("Octopus")
+  scene: string;    // the action ("grabbing with all eight arms")
+  link: string;     // why this picture means this number
+  type: string;     // Shape | Letters | Number fact | Country code | ...
+  risk: string;     // '' | 'Medium' | 'High'  (how easily it gets confused)
+  watch: string;    // confusion warning
+  backup: string;   // a backup picture if this one fails
+  notes: string;    // free notes
+  updatedAt: number;
+}
+
+/** Memory state of one direction of one card. */
+export interface Facet {
+  id: string;       // "07:n2i"
+  n: string;
+  dir: Dir;
+  reps: number;     // reviews in this direction
+  lapses: number;   // times forgotten after having been learned
+  s: number;        // FSRS stability in days (0 = never seen)
+  d: number;        // FSRS difficulty 1..10
+  last: number;     // ms of last review
+  due: number;      // ms when recall probability drops to the target
+  ok: number;       // correct answers
+  ng: number;       // wrong / timed-out answers
+  latEwma: number;  // smoothed ln(recall time / fast threshold)
+  latN: number;     // timing samples behind latEwma
+  lastMs: number;   // last recall time
+  instaN: number;   // insta attempts
+  instaOk: number;  // insta successes
+  recent: number[]; // last 12 effective ratings, oldest first
+  easyMiss: number; // times an "Easy" was followed by a miss at the next review
+  easyN: number;    // times "Easy" had a following review (calibration denominator)
+  lastRaw: number;  // last rating the user pressed (0 = none)
+  conf: Record<string, number>; // wrong number answered → count
+}
+
+/** One answered card. The main analysis table. */
+export interface Review {
+  id?: number;
+  ts: number;             // when the answer was committed
+  session: string;
+  n: string;
+  dir: Dir;
+  speed: Speed;
+  input: Input;
+  pos: number;            // 1-based position in the round
+  repeat: number;         // 0 first time this round, 1+ = came back after a miss
+  shownAt: number;
+  actAt: number;          // first action: tap to reveal / first digit / choice
+  ratedAt: number;        // tap on the hardness button (or answer for i2n)
+  recallMs: number;       // shownAt → actAt
+  decideMs: number;       // actAt → ratedAt
+  limitMs: number;        // insta time limit (0 in slow mode)
+  timedOut: boolean;
+  answer: string;         // typed / chosen number (i2n), '' for flip
+  correct: boolean;
+  raw: number;            // button the user pressed (1-4), 0 if automatic
+  rating: Rating;         // what the memory model received
+  reason: string;         // why rating differs from raw, e.g. 'easy-but-slow'
+  elapsedDays: number;    // since previous review of this facet, -1 if first
+  rBefore: number;        // predicted recall probability before answering (-1 new)
+  sBefore: number;
+  dBefore: number;
+  sAfter: number;
+  dAfter: number;
+  ivDays: number;         // next interval
+  dueAfter: number;
+  k: number;              // personal memory factor in use
+  hour: number;           // local hour 0-23
+  weekday: number;        // 0 = Sunday
+}
+
+export interface Session {
+  id: string;
+  startedAt: number;
+  endedAt: number;        // 0 while running / if the app was closed mid-round
+  focus: Focus;
+  speed: Speed;
+  dir: DirSetting;
+  planned: number;
+  answered: number;
+  firstTry: number;       // cards answered on first try
+  firstOk: number;        // ...of which correct
+  abandoned: boolean;
+}
+
+export interface AppEvent {
+  id?: number;
+  ts: number;
+  type: string;           // app_open, app_resume, app_pause, notif_open, card_edit, import, ...
+  data: string;           // JSON
+}
+
+export interface Reminders {
+  enabled: boolean;
+  times: string[];        // "HH:MM"
+  onlyWhenDue: boolean;
+  wave: boolean;          // extra ping when many cards come due between reminders
+  waveSize: number;
+  quietFrom: string;      // "22:30"
+  quietTo: string;        // "08:00"
+}
+
+export interface Settings {
+  speed: Speed;
+  dir: DirSetting;
+  i2nInput: 'keypad' | 'choice';
+  roundSize: number;
+  newPerDay: number;
+  newOrder: 'seq' | 'random';
+  rangeFrom: number;      // new cards are introduced from this range
+  rangeTo: number;
+  instaMs: number;        // insta limit for Number → Picture
+  readMs: number;         // extra time for reading in Picture → Number
+  retention: number;      // target recall probability (FSRS desired retention)
+  maxIvDays: number;
+  letters: string[];      // digit → letter, index = digit
+  theme: 'system' | 'light' | 'dark';
+  haptics: boolean;
+  reminders: Reminders;
+}
+
+export interface Meta {
+  k: number;              // personal memory factor (fitted)
+  kN: number;             // reviews behind it
+  kFitAt: number;
+  installedAt: number;
+  lastBackupAt: number;
+  schema: number;
+}
+
+export const DIRS: Dir[] = ['n2i', 'i2n'];
+export const NUMS: string[] = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, '0'));
+export const DAY = 86_400_000;

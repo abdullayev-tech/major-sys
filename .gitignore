@@ -1,0 +1,27 @@
+# local / scratch
+_tmp/
+.claude/
+
+# deps & builds
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# android build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/.idea/
+android/app/release/
+*.apk
+*.aab
+
+# signing keys never go in git (CI reads them from secrets)
+keys/
+*.jks
+*.keystore
+*.p12

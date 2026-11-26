@@ -1,0 +1,87 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # publish the APK as a GitHub Release
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests (memory model, scheduler, import/export, reminders)
+        run: npm test
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Copy web app into Android project
+        run: npx cap sync android
+
+      - name: Signing key
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      - name: No signing key
+        if: env.KEYSTORE_B64 == ''
+        run: echo "::warning::ANDROID_KEYSTORE_BASE64 secret is missing. The APK is signed with a throw-away debug key and will NOT install over a previous build (you would have to uninstall and lose data). See README → Signing."
+
+      - name: Build APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/*.apk ../out/
+          cp app/build/outputs/apk/release/*.apk ../out/major99.apk
+          ls -la ../out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: major99-apk-${{ github.run_number }}
+          path: out/major99-*.apk
+          if-no-files-found: error
+
+      - name: Publish as the latest release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version").${{ github.run_number }}
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/major99.apk out/major99-*.apk \
+            --target "${{ github.sha }}" \
+            --title "Major 00–99 · $VERSION" \
+            --notes "Build #${{ github.run_number }} from ${GITHUB_SHA::7}. On your phone open https://github.com/${{ github.repository }}/releases/latest/download/major99.apk and install. Installing over the previous version keeps all your progress."

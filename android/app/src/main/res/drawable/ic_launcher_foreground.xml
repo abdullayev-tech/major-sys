@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A white tile with "00" (card 00 is the round glasses) and a saffron star. Safe zone: centre 66dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="-7" android:pivotX="54" android:pivotY="54">
+        <path android:fillColor="#1A000000" android:pathData="M37,30h36a7,7 0 0 1 7,7v42a7,7 0 0 1 -7,7h-36a7,7 0 0 1 -7,-7v-42a7,7 0 0 1 7,-7z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M35,26h38a7,7 0 0 1 7,7v42a7,7 0 0 1 -7,7h-38a7,7 0 0 1 -7,-7v-42a7,7 0 0 1 7,-7z" />
+        <path android:strokeColor="#EF3D57" android:strokeWidth="4.5" android:fillColor="#00000000"
+            android:pathData="M43,39a6.5,6.5 0 0 1 6.5,6.5v15a6.5,6.5 0 0 1 -13,0v-15a6.5,6.5 0 0 1 6.5,-6.5z" />
+        <path android:strokeColor="#EF3D57" android:strokeWidth="4.5" android:fillColor="#00000000"
+            android:pathData="M65,39a6.5,6.5 0 0 1 6.5,6.5v15a6.5,6.5 0 0 1 -13,0v-15a6.5,6.5 0 0 1 6.5,-6.5z" />
+    </group>
+    <path android:fillColor="#F5B83D" android:pathData="M76,21l2.6,6.4 6.4,2.6 -6.4,2.6 -2.6,6.4 -2.6,-6.4 -6.4,-2.6 6.4,-2.6z" />
+</vector>
