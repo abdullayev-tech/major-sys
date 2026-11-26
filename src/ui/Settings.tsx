@@ -84,12 +84,13 @@ export function Settings() {
 
       <section>
         <h3>Practice</h3>
-        <Stepper label="Insta time limit" value={set.instaMs} min={1000} max={6000} step={250} format={(v) => `${(v / 1000).toFixed(2).replace(/0$/, '')} s`} onChange={(v) => saveSettings({ instaMs: v })} />
+        <Stepper label="Insta time limit" value={set.instaMs} min={500} max={10000} step={250} format={(v) => `${(v / 1000).toFixed(2).replace(/0$/, '')} s`} onChange={(v) => saveSettings({ instaMs: v })} />
         <Stepper label="Extra reading time (picture → number)" value={set.readMs} min={0} max={3000} step={250} format={(v) => `+${(v / 1000).toFixed(2).replace(/0$/, '')} s`} onChange={(v) => saveSettings({ readMs: v })} />
         <p class="field-l">Picture → number: answer with</p>
         <Seg label="Answer with" value={set.i2nInput} onChange={(v) => saveSettings({ i2nInput: v })} options={[['keypad', 'Keypad (recall)'], ['choice', '4 choices (easier)']]} />
-        <p class="field-l">New cards per day (smart rounds)</p>
-        <div class="row">{[5, 10, 20, 30, 50, 100].map((x) => <Chip key={x} on={set.newPerDay === x} onClick={() => saveSettings({ newPerDay: x })}>{x}</Chip>)}</div>
+        <p class="field-l">New cards in a smart round, once due cards are done</p>
+        <div class="row">{([[0.25, 'A few'], [0.5, 'Half'], [0.75, 'Most'], [1, 'As many as fit']] as [number, string][]).map(([x, l]) => <Chip key={x} on={set.newShare === x} onClick={() => saveSettings({ newShare: x })}>{l}</Chip>)}</div>
+        <p class="muted small">No daily limit. The rest of the round is extra practice on your weakest cards. "+10 / +20 / All" on the Learn screen add new cards any time.</p>
         <p class="field-l">New cards come from</p>
         <div class="range">
           <select value={set.rangeFrom} onChange={(e) => saveSettings({ rangeFrom: +(e.target as HTMLSelectElement).value })}>{NUMS.map((n) => <option key={n} value={+n}>{n}</option>)}</select>
@@ -180,7 +181,7 @@ export function Settings() {
           <p><b>Memory.</b> Each number has two skills (number → picture and picture → number). Each has a stability: how many days until your chance of recalling it drops to your target. Successes grow it, misses shrink it. This is FSRS-5, the model modern Anki uses, plus a personal factor fitted to your own forgetting.</p>
           <p><b>Speed.</b> Every tap is timed. Recall time is from the card appearing to your first tap; rating time is from there to the button. A slow "Easy" counts as Good; an instant Easy goes extra far. Insta mode trains the reflex: no tap in time means not known.</p>
           <p><b>Strength score.</b> 40% chance of recall now, 20% chance of recall two weeks from now, 25% speed, 15% recent mistakes. Solid needs memory that holds a week; mastered needs a score of 85+ and three weeks.</p>
-          <p><b>Rounds.</b> Only cards that are fading come back. Known cards are never used as filler. Misses return a few cards later; cards you mix up are put side by side.</p>
+          <p><b>Rounds.</b> Fading cards come first, then new cards, then extra practice on your weakest cards, so you can always keep playing. Cards you pressed Easy on instantly go last. A miss comes back a few cards later until you get it; cards you mix up are put side by side. Endless never stops; Sprint is one minute against your best.</p>
           <p><b>Your logs.</b> Every answer is stored with all timings, the button you pressed, the rating the model used and the model state before and after, ready to export.</p>
         </div>
       </section>

@@ -5,7 +5,8 @@ export type DirSetting = Dir | 'mix';
 export type Speed = 'insta' | 'slow';     // 2–3 s reflex  |  unlimited thinking
 export type Input = 'flip' | 'keypad' | 'choice';
 export type Rating = 1 | 2 | 3 | 4;       // Again | Hard | Good | Easy
-export type Focus = 'smart' | 'weak' | 'new' | 'range' | 'confusions' | 'list';
+export type Focus = 'smart' | 'weak' | 'known' | 'new' | 'range' | 'confusions' | 'list';
+export type Mode = 'round' | 'endless' | 'sprint';
 
 /** Card content: what the user edits and imports. */
 export interface Card {
@@ -94,6 +95,24 @@ export interface Session {
   firstTry: number;       // cards answered on first try
   firstOk: number;        // ...of which correct
   abandoned: boolean;
+  mode?: Mode;            // round | endless | sprint (older rows: round)
+  correct?: number;       // all correct answers (sprint score)
+}
+
+/** One "real number" drill: memorise a long number, then type it back. */
+export interface Drill {
+  id?: number;
+  ts: number;
+  digits: string;         // the number shown
+  length: number;
+  studyMs: number;        // shown → "memorised"
+  recallMs: number;       // recall screen → submitted
+  answer: string;         // what was typed
+  pairsOk: number;
+  pairs: number;
+  failed: string[];       // pairs typed wrong
+  peeks: number;          // times the pictures were revealed while studying
+  learnedOnly: boolean;
 }
 
 export interface AppEvent {
@@ -118,7 +137,7 @@ export interface Settings {
   dir: DirSetting;
   i2nInput: 'keypad' | 'choice';
   roundSize: number;
-  newPerDay: number;
+  newShare: number;       // share of a smart round's free room given to new cards (0..1)
   newOrder: 'seq' | 'random';
   rangeFrom: number;      // new cards are introduced from this range
   rangeTo: number;

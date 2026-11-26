@@ -10,11 +10,11 @@ import { fitK } from './fsrs';
 import type { Backup, Change } from './io';
 import { applyAnswer, blankFacet, replay, type Answer, type Tuning } from './memory';
 import type { Ctx } from './scheduler';
-import type { AppEvent, Card, Dir, DirSetting, Facet, Focus, Meta, Review, Session, Settings, Speed } from './types';
+import type { AppEvent, Card, Dir, DirSetting, Drill, Facet, Focus, Meta, Mode, Review, Session, Settings, Speed } from './types';
 import { DAY, NUMS } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
-  speed: 'slow', dir: 'mix', i2nInput: 'keypad', roundSize: 20, newPerDay: 20, newOrder: 'seq',
+  speed: 'slow', dir: 'mix', i2nInput: 'keypad', roundSize: 20, newShare: 0.5, newOrder: 'seq',
   rangeFrom: 0, rangeTo: 99, instaMs: 3000, readMs: 1000, retention: 0.9, maxIvDays: 365,
   letters: ['V', 'T', 'N', 'M', 'X', 'S', 'G', 'Z', 'B', 'Q'], theme: 'system', haptics: true,
   reminders: { enabled: false, times: ['09:00', '20:30'], onlyWhenDue: true, wave: true, waveSize: 10, quietFrom: '22:30', quietTo: '08:00' },
@@ -28,6 +28,7 @@ export interface State {
   facets: Record<string, Facet>;
   reviews: Review[];
   sessions: Session[];
+  drills: Drill[];
   settings: Settings;
   meta: Meta;
   resets: Record<string, number>; // n → time its memory was reset (older reviews ignored on replay)
@@ -36,7 +37,7 @@ export interface State {
 }
 
 export const S: State = {
-  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
+  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], drills: [], settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
   resets: {}, firstSeen: {}, v: 0,
 };
 
@@ -65,8 +66,8 @@ function mergeSettings(x: Partial<Settings> | undefined): Settings {
 export async function init(): Promise<void> {
   try {
     db.persistStorage();
-    const [cards, facets, reviews, sessions, settings, meta, resets] = await Promise.all([
-      db.getAll<Card>('cards'), db.getAll<Facet>('facets'), db.getAll<Review>('reviews'), db.getAll<Session>('sessions'),
+    const [cards, facets, reviews, sessions, drills, settings, meta, resets] = await Promise.all([
+      db.getAll<Card>('cards'), db.getAll<Facet>('facets'), db.getAll<Review>('reviews'), db.getAll<Session>('sessions'), db.getAll<Drill>('drills'),
       db.getKV<Settings>('settings'), db.getKV<Meta>('meta'), db.getKV<Record<string, number>>('resets'),
     ]);
     const byN: Record<string, Card> = {};
@@ -78,6 +79,7 @@ export async function init(): Promise<void> {
     facets.forEach((f) => { S.facets[f.id] = { ...blankFacet(f.n, f.dir), ...f }; });
     S.reviews = reviews.sort((a, b) => a.ts - b.ts);
     S.sessions = sessions.sort((a, b) => a.startedAt - b.startedAt);
+    S.drills = drills.sort((a, b) => a.ts - b.ts);
     S.settings = mergeSettings(settings);
     S.meta = { ...DEFAULT_META, ...(meta || {}) };
     if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); await db.setKV('meta', S.meta); }
@@ -132,10 +134,10 @@ export async function logEvent(type: string, data: unknown = {}) {
 
 /* ---------------- rounds ---------------- */
 
-export async function startSession(focus: Focus, speed: Speed, dir: DirSetting, planned: number): Promise<Session> {
+export async function startSession(focus: Focus, speed: Speed, dir: DirSetting, planned: number, mode: Mode = 'round'): Promise<Session> {
   const s: Session = {
     id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, startedAt: Date.now(), endedAt: 0,
-    focus, speed, dir, planned, answered: 0, firstTry: 0, firstOk: 0, abandoned: false,
+    focus, speed, dir, planned, answered: 0, firstTry: 0, firstOk: 0, abandoned: false, mode, correct: 0,
   };
   S.sessions.push(s);
   await db.write([{ t: 'sessions', put: [s] }]);
@@ -149,6 +151,7 @@ export async function recordAnswer(session: Session, a: Answer): Promise<{ revie
   S.facets[id] = facet;
   if (!(a.n in S.firstSeen)) S.firstSeen[a.n] = a.ratedAt;
   session.answered++;
+  if (review.rating >= 2) session.correct = (session.correct || 0) + 1;
   if (a.repeat === 0) { session.firstTry++; if (review.rating >= 2) session.firstOk++; }
   const ids = await db.write([{ t: 'reviews', add: [review] }, { t: 'facets', put: [facet] }, { t: 'sessions', put: [session] }]);
   review.id = ids[0];
@@ -159,10 +162,24 @@ export async function recordAnswer(session: Session, a: Answer): Promise<{ revie
 
 export async function endSession(session: Session, abandoned: boolean) {
   session.endedAt = Date.now();
-  session.abandoned = abandoned && session.answered < session.planned;
+  session.abandoned = abandoned && session.mode !== 'endless' && session.answered < session.planned;
   await db.write([{ t: 'sessions', put: [session] }]);
   changed();
   poke();
+}
+
+export async function recordDrill(d: Drill): Promise<Drill> {
+  const ids = await db.write([{ t: 'drills', add: [d] }]);
+  const row = { ...d, id: ids[0] };
+  S.drills.push(row);
+  changed();
+  poke();
+  return row;
+}
+
+/** Best sprint score (correct answers) for the current speed. */
+export function sprintBest(speed: Speed, exceptId = ''): number {
+  return S.sessions.filter((s) => s.mode === 'sprint' && s.speed === speed && s.id !== exceptId).reduce((m, s) => Math.max(m, s.correct || 0), 0);
 }
 
 /* ---------------- settings & cards ---------------- */
@@ -270,10 +287,10 @@ export async function resetMemoryAll() {
 
 export async function eraseEverything() {
   await db.write([
-    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true },
+    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true }, { t: 'drills', clear: true },
     { t: 'cards', clear: true, put: defaultCards() }, { t: 'kv', clear: true },
   ]);
-  S.facets = {}; S.reviews = []; S.sessions = []; S.resets = {}; S.firstSeen = {};
+  S.facets = {}; S.reviews = []; S.sessions = []; S.drills = []; S.resets = {}; S.firstSeen = {};
   S.cards = Object.fromEntries(defaultCards().map((c) => [c.n, c]));
   S.settings = mergeSettings(undefined);
   S.meta = { ...DEFAULT_META, installedAt: Date.now() };
@@ -286,12 +303,12 @@ export async function fullBackup(): Promise<Backup> {
   const events = await db.getAll<AppEvent>('events');
   return {
     app: 'major-sys', schema: 1, exportedAt: new Date().toISOString(), settings: S.settings, meta: { ...S.meta, resets: S.resets },
-    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events },
+    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events, drills: S.drills },
   };
 }
 
 export async function restoreBackup(b: Backup) {
-  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[] };
+  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[]; drills?: Drill[] };
   const meta = { ...DEFAULT_META, ...((b.meta as Partial<Meta>) || {}) };
   const resets = ((b.meta as { resets?: Record<string, number> })?.resets) || {};
   await db.write([
@@ -300,6 +317,7 @@ export async function restoreBackup(b: Backup) {
     { t: 'reviews', clear: true, put: t.reviews },
     { t: 'sessions', clear: true, put: t.sessions || [] },
     { t: 'events', clear: true, put: t.events || [] },
+    { t: 'drills', clear: true, put: t.drills || [] },
     { t: 'kv', clear: true, put: [{ key: 'settings', value: mergeSettings(b.settings as Settings) }, { key: 'meta', value: meta }, { key: 'resets', value: resets }] },
   ]);
   await init();

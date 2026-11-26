@@ -5,7 +5,7 @@
  */
 import { cardKnow, facetScore, fluency, recallNow, typicalMs, type CardKnow } from './memory';
 import { confusionPairs, seen } from './scheduler';
-import type { Card, Facet, Review, Session } from './types';
+import type { Card, Drill, Facet, Review, Session } from './types';
 import { DAY, NUMS } from './types';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info';
@@ -173,7 +173,7 @@ export function usualHour(reviews: Review[]): number | null {
 
 export function insights(
   cards: Record<string, Card>, facets: Record<string, Facet>, reviews: Review[], sessions: Session[],
-  now: number, k: number, kN: number, letters: string[], instaMs: number,
+  now: number, k: number, kN: number, letters: string[], instaMs: number, drills: Drill[] = [],
 ): Insight[] {
   const out: Insight[] = [];
   const first = reviews.filter((r) => r.repeat === 0);
@@ -275,6 +275,16 @@ export function insights(
   const lastS = sessions.slice(-10);
   const left = lastS.filter((s) => s.abandoned || (s.endedAt && s.answered < s.planned)).length;
   if (lastS.length >= 5 && left >= 3) out.push({ id: 'quit', tone: 'info', title: 'Rounds often end early', body: `${left} of your last ${lastS.length} rounds stopped before the end. That's fine (progress is saved), but shorter rounds may feel better.` });
+
+  // Real-number drills
+  if (drills.length) {
+    const lost = new Map<string, number>();
+    drills.forEach((d) => d.failed.forEach((p) => lost.set(p, (lost.get(p) || 0) + 1)));
+    const worst = [...lost.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const perfect = drills.filter((d) => d.pairsOk === d.pairs).reduce((m, d) => Math.max(m, d.length), 0);
+    if (worst.length) out.push({ id: 'drill-lost', tone: 'warn', title: 'Pairs that break your real numbers', body: `${worst.map(([p, c]) => `${p} (${c}×)`).join(', ')}. They pass in flashcards but fall out of a story: give them a stronger action.`, cards: worst.map(([p]) => p), action: 'list' });
+    else if (perfect) out.push({ id: 'drill-best', tone: 'good', title: `Longest perfect number: ${perfect} digits`, body: `From ${drills.length} real-number drill${drills.length > 1 ? 's' : ''}. Try ${perfect + 2} next.` });
+  }
 
   // Personal memory factor
   if (kN >= 30 && Math.abs(k - 1) >= 0.1) out.push({ id: 'k', tone: 'info', title: k > 1 ? `Your memory holds ${k.toFixed(1)}× longer than average` : 'Your memory fades a little faster than average', body: k > 1 ? `Fitted from ${kN} long-gap reviews. Reviews are spaced further apart for you.` : `Fitted from ${kN} long-gap reviews (factor ${k.toFixed(2)}). Reviews come a bit sooner for you.` });

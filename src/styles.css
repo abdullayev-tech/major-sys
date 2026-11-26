@@ -308,3 +308,31 @@ code { font-size: .9em; background: rgba(0, 0, 0, .12); padding: 1px 5px; border
 @media (prefers-reduced-motion: reduce) {
   .flip, .prog b, .shade, .sheet, .toast { transition: none; animation: none; }
 }
+
+/* coach + modes */
+.coach { display: grid; gap: 8px; margin-top: -6px; }
+.coach > div { display: flex; align-items: center; gap: 10px; background: var(--bg2); border-radius: 14px; padding: 10px 10px 10px 14px; border-left: 4px solid var(--saf); }
+.coach p { margin: 0; flex: 1; font-size: 14px; }
+.coach .chip { flex: none; background: var(--saf); color: var(--dark); min-height: 38px; }
+.modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.modes button { background: var(--bg2); border-radius: 14px; padding: 12px 10px; text-align: left; display: flex; flex-direction: column; gap: 4px; min-height: 96px; border: 2px solid transparent; }
+.modes button:active { border-color: var(--saf); }
+.modes b { font: 800 14px/1.15 Unbounded, sans-serif; color: var(--saf); }
+.modes small { font-size: 12px; color: var(--mut); line-height: 1.3; }
+@media (max-width: 360px) { .modes { grid-template-columns: 1fr; } .modes button { min-height: 0; } }
+.prog.endless b { width: 30%; animation: slide 1.6s ease-in-out infinite alternate; }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(233%); } }
+.cnt.grow { flex: 1; text-align: right; }
+
+/* real numbers */
+.panel { background: var(--bg2); border-radius: 14px; padding: 4px 14px; margin-top: 14px; }
+.bignum { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; background: var(--card); color: var(--cink); border-radius: 22px; padding: 26px 16px; box-shadow: 0 18px 40px rgba(0, 0, 0, .28); margin-top: 6px; }
+.bignum span { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+.bignum b { font: 800 clamp(34px, 11vw, 48px)/1 Unbounded, sans-serif; color: var(--acc); letter-spacing: -.02em; }
+.bignum small { font-size: 12px; color: var(--cmut); margin-top: 4px; text-align: center; max-width: 90px; line-height: 1.2; }
+.bignum.typing b { color: var(--cink); }
+.pairs { display: grid; gap: 6px; text-align: left; margin-top: 14px; }
+.pairs > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background: var(--bg2); border-radius: 12px; padding: 8px 12px; border-left: 4px solid var(--grn); }
+.pairs > div.bad { border-left-color: var(--acc); }
+.pairs b { font: 800 18px Unbounded, sans-serif; }
+.pairs em { font-style: normal; color: var(--acc); font-size: 13px; width: 100%; }

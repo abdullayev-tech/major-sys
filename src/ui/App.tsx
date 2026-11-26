@@ -4,6 +4,7 @@ import { buildRound, dueList } from '../core/scheduler';
 import { S, ctx, useStore } from '../core/store';
 import { Cards } from './Cards';
 import { Learn } from './Learn';
+import { NumberDrill } from './NumberDrill';
 import { Progress } from './Progress';
 import { Session, type RoundSpec } from './Session';
 import { Settings } from './Settings';
@@ -15,8 +16,9 @@ const TABS: [Tab, string, 'learn' | 'progress' | 'cards' | 'settings'][] = [
   ['learn', 'Learn', 'learn'], ['progress', 'Progress', 'progress'], ['cards', 'Cards', 'cards'], ['settings', 'Settings', 'settings'],
 ];
 const EMPTY: Record<string, string> = {
-  smart: 'All caught up: nothing is fading right now',
-  weak: 'No weak cards: everything you have seen is strong',
+  smart: 'No cards to play',
+  weak: 'Play a round first: the weakest list fills as you answer',
+  known: 'Play a round first',
   new: 'No new cards left in your range',
   confusions: 'No mix-ups recorded yet',
   list: 'Nothing to drill',
@@ -28,19 +30,24 @@ export function App() {
   const [tab, setTab] = useState<Tab>('learn');
   const [round, setRound] = useState<RoundSpec | null>(null);
   const [roundKey, setRoundKey] = useState(0);
+  const [numbers, setNumbers] = useState(false);
 
   const start = useCallback((r: RoundRequest) => {
     const set = S.settings;
-    const size = r.size ?? (r.focus === 'list' ? 100 : set.roundSize);
-    const items = buildRound(ctx(), { focus: r.focus, size, from: r.from, to: r.to, cards: r.cards });
+    const mode = r.mode ?? 'round';
+    const size = mode === 'round' ? r.size ?? (r.focus === 'list' ? 100 : set.roundSize) : 10;
+    let focus = r.focus;
+    let items = buildRound(ctx(), { focus, size, from: r.from, to: r.to, cards: r.cards });
+    if (!items.length && focus !== 'list') { focus = 'smart'; items = buildRound(ctx(), { focus, size }); }
     if (!items.length) { toast(EMPTY[r.focus] || 'Nothing to play'); return; }
     closeSheet();
-    setRound({ focus: r.focus, items, speed: r.speed ?? set.speed, dir: set.dir, label: r.focus, size, from: r.from, to: r.to, cards: r.cards });
+    setNumbers(false);
+    setRound({ focus, items, speed: r.speed ?? set.speed, dir: set.dir, label: focus, size, from: r.from, to: r.to, cards: r.cards, mode });
     setRoundKey((k) => k + 1);
     window.scrollTo(0, 0);
   }, []);
   useEffect(() => onRoundRequest(start), [start]);
-  useBack(useCallback(() => { if (tab !== 'learn') { setTab('learn'); return true; } return false; }, [tab]), !round);
+  useBack(useCallback(() => { if (tab !== 'learn') { setTab('learn'); return true; } return false; }, [tab]), !round && !numbers);
 
   if (!st.ready) return <div class="splash"><span class="dk">00–99</span></div>;
   if (st.error) return <div class="app"><h2>Could not open the database</h2><p class="muted">{st.error}</p></div>;
@@ -49,9 +56,11 @@ export function App() {
   const { streak } = streaks(st.reviews, Date.now());
   return (
     <>
-      <main class={`app${round ? ' in-round' : ''}`}>
+      <main class={`app${round || numbers ? ' in-round' : ''}`}>
         {round ? (
           <Session key={roundKey} spec={round} onExit={() => setRound(null)} onAgain={(s) => { setRound(s); setRoundKey((k) => k + 1); }} />
+        ) : numbers ? (
+          <NumberDrill onExit={() => setNumbers(false)} />
         ) : (
           <>
             <header class="top">
@@ -61,14 +70,14 @@ export function App() {
                 <span class="badge" title="Cards due now">{due}<small>due</small></span>
               </div>
             </header>
-            {tab === 'learn' && <Learn start={start} />}
+            {tab === 'learn' && <Learn start={start} openNumbers={() => { setNumbers(true); window.scrollTo(0, 0); }} />}
             {tab === 'progress' && <Progress start={start} />}
             {tab === 'cards' && <Cards />}
             {tab === 'settings' && <Settings />}
           </>
         )}
       </main>
-      {!round && (
+      {!round && !numbers && (
         <nav class="tabs">
           {TABS.map(([k, l, ic]) => (
             <button key={k} class={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); closeSheet(); window.scrollTo(0, 0); }}>

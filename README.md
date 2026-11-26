@@ -3,6 +3,7 @@
 An offline Android flashcard trainer for a 00–99 peg list (Major system style), built to learn *how well* you know each card, not just *whether* you do.
 
 - **Works with no internet.** All data lives on the phone (IndexedDB). Fonts are bundled.
+- **No limits.** Play as long as you like: smart rounds, Endless, 60-second Sprints, real-number drills. The app recommends; it never blocks.
 - **Two speeds.** ⚡ *Insta*: tap before the bar runs out (default 3 s) or it counts as not known. *No limit*: think, then rate Forgot / Hard / Good / Easy.
 - **Two directions.** Number → picture and picture → number (keypad or 4 choices) are tracked as separate skills.
 - **Smart reminders.** Local notifications planned from the memory model ("12 cards ready to review · fading first: 47 · 87 · 15").
@@ -66,12 +67,14 @@ Both the pressed button (`raw`) and the rating used (`rating`, `reason`) are log
 
 **4. Strength score (0–100) per card**: 40 % recall chance now + 20 % recall chance 14 days from now (so a card learned yesterday doesn't look as strong as one that has held for months) + 25 % speed + 15 % recent accuracy (weighted to the latest answers). Both directions are combined with more weight on the weaker one. *Solid* needs stability of 1+ week; *mastered* needs a score of 85+ **and** stability of 3+ weeks.
 
-**5. Which cards a round gets** ([scheduler.ts](src/core/scheduler.ts)):
-- *Smart round*: cards whose recall chance has fallen to your target (most forgotten first), then the untested direction of cards you know, then new cards up to the daily cap. **Known cards are never used as filler.** If nothing is due, the round is empty, which fixes the old "Easy 10 times and it still comes back" problem.
-- *Weakest 10 / 30 / 50*: ranked by weakness (low score, lapses, fading); mastered cards are excluded.
-- *New +10 / +20 / all*, ignoring the daily cap. *Range*: any span, e.g. a fast Insta placement run over 00–79 you already know (fast answers send them weeks out).
-- *Mix-ups*: pairs you confused, back to back. Smart and weak rounds also slot a card's main confusion partner right after it.
-- A miss comes back 3 cards later, then 5, at most twice per round.
+**5. Which cards a round gets — and nothing ever stops you** ([scheduler.ts](src/core/scheduler.ts)). There are no daily caps and no locked buttons; the app only *recommends*.
+- *Smart round*: cards whose recall chance has fallen to your target (most forgotten first) → the other direction of cards you know → new cards (Settings: a few / half / most / as many as fit of the free room) → extra practice on your weakest cards. Cards answered in the last 15 min and instant-Easy cards go last, so "too easy" cards don't crowd out the ones you need.
+- *Endless*: never ends; keeps serving the best next card and never repeats the last few.
+- *60-s Sprint*: as many right answers as you can in one minute, against your personal best.
+- *Real numbers*: a 4–40 digit number appears, you build the story, then type it back. Lost pairs are listed and can be drilled straight away; attempts are logged in the `drills` table.
+- *Weakest 10 / 30 / 50*, *New +10 / +20 / all* (continues past your chosen range when it runs out), *Range* (e.g. a fast Insta placement run over 00–79 you already know), *Mix-ups* (pairs you confused, back to back).
+- A miss comes back 3 cards later, then every 5, until you get it. Cards you mix up are slotted next to each other.
+- *Coach tips* on the Learn screen suggest the most useful next step (fading cards, too many new cards today, mix-ups, slow cards, try real numbers) — suggestions only.
 - Every answer is saved the instant it's given; closing the app at 23/40 loses nothing.
 
 **6. Diagnoses and insights** ([analytics.ts](src/core/analytics.ts)). Per card: *leech* (forgotten 4+ times → change the picture), *mixed up with XX*, *slow but sure*, *one-way* (strong one direction only), *over-confident Easy*, *fading*, *automatic*. Across the deck: weakest digit/letter, which picture types stick for you (Letters vs Number fact vs Shape...), best time of day, fatigue point inside a round, insta-vs-thinking gap, honesty of your "Easy", week-on-week speed, rounds abandoned.
@@ -86,7 +89,8 @@ Settings → *Your data*. Send files to the share sheet (Drive, Telegram...) or 
 | --- | --- |
 | `card_stats` | number: level, score, recall now, stability, difficulty, fluency, typical time, insta hits, lapses, confusions, diagnosis |
 | `reviews` | answer: `shownAt`, `actAt`, `ratedAt`, `recallMs`, `decideMs`, `limitMs`, `timedOut`, `answer`, `raw`, `rating`, `reason`, model state before/after (`rBefore`, `sBefore`, `sAfter`, `ivDays`...), `pos` in round, `repeat`, hour, weekday |
-| `sessions` | round: focus, speed, direction, planned vs answered, abandoned |
+| `sessions` | round: focus, mode (round / endless / sprint), speed, direction, planned vs answered, correct, abandoned |
+| `drills` | real-number attempt: number shown, what you typed, study and recall time, pairs lost, peeks |
 | `facets` | raw memory state per number and direction |
 | `cards` | card content (re-importable) |
 | `events` | app open/resume/pause, reminder taps, edits, imports, exports, setting changes |

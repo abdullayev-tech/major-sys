@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fitK, initD, initS, intervalFor, retrievability, step, shortS } from '../src/core/fsrs';
 import { applyAnswer, blankFacet, cardKnow, decideRating, replay, type Answer, type Tuning } from '../src/core/memory';
-import { buildRound, dueList, forecast, requeue, weakRank, type Ctx } from '../src/core/scheduler';
+import { buildRound, dueList, forecast, requeue, type Ctx } from '../src/core/scheduler';
 import { diffCards, normNum, parseCards, parseCsv, toCsv } from '../src/core/io';
 import { planReminders, inQuiet } from '../src/core/notify';
 import { DEFAULT_SETTINGS, defaultCards } from '../src/core/store';
@@ -123,50 +123,65 @@ describe('memory updates', () => {
 });
 
 describe('round building', () => {
-  it('does not refill rounds with cards you already know (the "Easy 10 times" bug)', () => {
+  it('never comes back empty: when nothing is due, the weakest known cards are served, instant-Easy ones last', () => {
     const facets: Record<string, Facet> = {};
     for (let i = 0; i < 100; i++) {
       const n = String(i).padStart(2, '0');
-      let f = blankFacet(n, 'n2i');
-      f = rev(f, 4, t0, 800);
+      const f = rev(blankFacet(n, 'n2i'), i === 42 ? 2 : 4, t0, i === 42 ? 5000 : 800);
       facets[f.id] = f;
     }
     const round = buildRound(ctxOf(facets, t0 + DAY, { dir: 'n2i' }), { focus: 'smart', size: 20 });
-    expect(round.length).toBe(0);
-    const weak = buildRound(ctxOf(facets, t0 + DAY, { dir: 'n2i' }), { focus: 'weak', size: 50 });
-    expect(weak.every((q) => weakRank(ctxOf(facets, t0 + DAY)).find((w) => w.n === q.n)!.score < 85)).toBe(true);
+    expect(round.length).toBe(20);
+    expect(round.every((q) => q.why === 'extra practice')).toBe(true);
+    expect(round[0].n).toBe('42'); // the one rated Hard is the weakest
   });
-  it('due cards first, most forgotten first, then new cards up to the daily cap', () => {
+  it('due cards first, most forgotten first, then new cards share the free room with extra practice', () => {
     const facets: Record<string, Facet> = {};
     for (const [n, ago] of [['00', 10], ['01', 30], ['02', 1]] as [string, number][]) {
       const f = rev(blankFacet(n, 'n2i'), 3, t0 - ago * DAY);
       facets[f.id] = f;
     }
-    const c = ctxOf(facets, t0, { dir: 'n2i', newPerDay: 5 });
-    const due = dueList(c, 'n2i');
-    expect(due.map((d) => d.n)).toEqual(['01', '00']);
+    const c = ctxOf(facets, t0, { dir: 'n2i', newShare: 0.5 });
+    expect(dueList(c, 'n2i').map((d) => d.n)).toEqual(['01', '00']);
     const round = buildRound(c, { focus: 'smart', size: 20, rnd: () => 0.3 });
-    expect(round.filter((q) => q.isNew).length).toBe(5);
-    expect(round.filter((q) => !q.isNew).map((q) => q.n).sort()).toEqual(['00', '01']);
+    expect(round.length).toBe(20);
+    expect(round.filter((q) => q.isNew).length).toBe(17); // 2 due + 1 extra (02) + rest new, since few cards are known
     expect(round.find((q) => q.isNew)!.n).toBe('03');
+    const all = buildRound(ctxOf(facets, t0, { dir: 'n2i', newShare: 1 }), { focus: 'smart', size: 10 });
+    expect(all.filter((q) => q.isNew).length).toBe(8);
   });
-  it('new focus ignores the daily cap and the range picks any card', () => {
-    const c = ctxOf({}, t0, { newPerDay: 0 });
+  it('new, range and weak focus have no caps', () => {
+    const c = ctxOf({}, t0);
     expect(buildRound(c, { focus: 'new', size: 30 }).length).toBe(30);
     expect(buildRound(c, { focus: 'range', size: 100, from: 50, to: 99 }).length).toBe(50);
+    const facets: Record<string, Facet> = {};
+    for (let i = 0; i < 40; i++) { const f = rev(blankFacet(String(i).padStart(2, '0'), 'n2i'), 4, t0, 700); facets[f.id] = f; }
+    expect(buildRound(ctxOf(facets, t0 + 1000), { focus: 'weak', size: 30 }).length).toBe(30);
   });
-  it('mixed rounds test the untested direction of known cards', () => {
-    const f = rev(blankFacet('10', 'n2i'), 3, t0 - DAY);
-    const c = ctxOf({ [f.id]: f }, t0, { dir: 'mix', newPerDay: 0 });
-    const r = buildRound(c, { focus: 'smart', size: 10 });
+  it('excluded cards stay out (endless mode never repeats the last few)', () => {
+    const r = buildRound(ctxOf({}, t0), { focus: 'smart', size: 5, exclude: ['00', '01'] });
+    expect(r.map((q) => q.n)).not.toContain('00');
+    expect(r.map((q) => q.n)).not.toContain('01');
+  });
+  it('new cards continue past the chosen range instead of stopping', () => {
+    const c = ctxOf({}, t0, { rangeFrom: 0, rangeTo: 4 });
+    expect(buildRound(c, { focus: 'new', size: 8 }).map((q) => q.n)).toEqual(['00', '01', '02', '03', '04', '05', '06', '07']);
+  });
+  it('mixed rounds test the untested direction of known cards right away', () => {
+    const f = rev(blankFacet('10', 'n2i'), 3, t0 - 60_000);
+    const c = ctxOf({ [f.id]: f }, t0, { dir: 'mix', newShare: 0 });
+    const r = buildRound(c, { focus: 'smart', size: 1 });
     expect(r).toEqual([expect.objectContaining({ n: '10', dir: 'i2n' })]);
   });
-  it('a miss comes back a few cards later, at most twice', () => {
+  it('a miss keeps coming back until you get it', () => {
     const q = Array.from({ length: 10 }, (_, i) => ({ n: String(i).padStart(2, '0'), dir: 'n2i' as const, isNew: false, repeat: 0, why: '' }));
     const q2 = requeue(q, 0, q[0], true);
     expect(q2[4].n).toBe('00');
     expect(q2[4].repeat).toBe(1);
-    expect(requeue(q2, 4, { ...q2[4], repeat: 2 }, true).length).toBe(q2.length);
+    const q3 = requeue(q2, 4, q2[4], true);
+    expect(q3.length).toBe(12);
+    expect(requeue(q3, 10, { ...q3[10], repeat: 7 }, true).length).toBe(13);
+    expect(requeue(q3, 0, q3[0], false).length).toBe(12);
   });
   it('forecasts due cards per day', () => {
     const f = rev(blankFacet('05', 'n2i'), 3, t0);
@@ -253,14 +268,5 @@ describe('picture → number does not give the answer away', async () => {
     expect(maskNumber('Mercedes G63', '63')).toBe('Mercedes G··');
     expect(maskNumber('launched in 1957', '57')).toBe('launched in 1957');
     expect(maskNumber('Agent 007 and 7 dwarfs', '07')).toBe('Agent 007 and · dwarfs'); // 3-digit numbers stay
-  });
-});
-
-describe('reverse direction timing', () => {
-  it('waits a few hours before testing the other way round', () => {
-    const f = rev(blankFacet('10', 'n2i'), 3, t0);
-    const c = (h: number) => ctxOf({ [f.id]: f }, t0 + h * 3600_000, { dir: 'mix', newPerDay: 0 });
-    expect(buildRound(c(0.2), { focus: 'smart', size: 10 }).length).toBe(0);
-    expect(buildRound(c(5), { focus: 'smart', size: 10 })[0]).toMatchObject({ n: '10', dir: 'i2n' });
   });
 });

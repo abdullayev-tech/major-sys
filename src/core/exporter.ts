@@ -7,12 +7,13 @@ import { S, fullBackup } from './store';
 import type { AppEvent, Facet } from './types';
 import { NUMS } from './types';
 
-export type ExportId = 'card_stats' | 'reviews' | 'sessions' | 'facets' | 'cards' | 'events';
+export type ExportId = 'card_stats' | 'reviews' | 'sessions' | 'drills' | 'facets' | 'cards' | 'events';
 
 export const EXPORTS: { id: ExportId; label: string; desc: string }[] = [
   { id: 'card_stats', label: 'Card summary', desc: 'One row per number: strength, speed, recall chance now, lapses, mix-ups, diagnosis' },
   { id: 'reviews', label: 'Every answer', desc: 'Each card shown: time to recall, time to rate, button pressed, rating used, model before / after' },
-  { id: 'sessions', label: 'Rounds', desc: 'Start, end, focus, speed, how far you got' },
+  { id: 'sessions', label: 'Rounds', desc: 'Start, end, focus, mode (round / endless / sprint), speed, how far you got' },
+  { id: 'drills', label: 'Real-number drills', desc: 'Number shown, what you typed, study and recall time, pairs lost' },
   { id: 'facets', label: 'Memory state', desc: 'Raw model state per number and direction' },
   { id: 'cards', label: 'Cards', desc: 'Picture, scene, link... (re-importable)' },
   { id: 'events', label: 'App events', desc: 'Opens, closes, reminders tapped, edits, imports, setting changes' },
@@ -56,6 +57,8 @@ export async function tableRows(id: ExportId): Promise<Record<string, unknown>[]
       return S.reviews.map((r) => ({ time: localTime(r.ts), ...r }));
     case 'sessions':
       return S.sessions.map((s) => ({ start: localTime(s.startedAt), end: localTime(s.endedAt), minutes: s.endedAt ? Math.round((s.endedAt - s.startedAt) / 6000) / 10 : '', ...s }));
+    case 'drills':
+      return S.drills.map((d) => ({ time: localTime(d.ts), ...d, failed: d.failed.join(' ') }));
     case 'facets':
       return Object.values(S.facets).sort((a, b) => a.id.localeCompare(b.id)).map((f) => ({ ...f, due_time: localTime(f.due), last_time: localTime(f.last) }));
     case 'cards':

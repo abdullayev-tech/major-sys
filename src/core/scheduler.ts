@@ -1,9 +1,13 @@
 /*
- * Decides which cards go into a round.
+ * Decides which cards go into a round. Nothing here ever blocks practice:
+ * when nothing is due, the next-best cards are served instead.
  *
- * smart      due cards (lowest recall first) → untested direction of known cards → new cards
- * weak       your N weakest known cards (mastered ones are never used as filler)
- * new        the next N unseen cards, ignoring the daily cap
+ * smart      due cards (lowest recall first) → other direction of known cards →
+ *            new cards (share of the free room set in Settings) → extra practice
+ *            (weakest known cards first, ones answered in the last 15 min last)
+ * weak       your N weakest known cards
+ * known      known cards in random order (sprints)
+ * new        the next N unseen cards
  * range      every card in a number range (e.g. a placement run over 00–79)
  * confusions pairs you mix up, back to back, so you learn the difference
  * list       specific cards (from an insight, or hand-picked)
@@ -21,12 +25,13 @@ export interface Ctx {
   settings: Settings;
   k: number;
   now: number;
-  newToday: number; // cards seen for the first time today
+  newToday: number; // cards seen for the first time today (for coach tips, never a cap)
 }
 
 const dirsOf = (d: DirSetting): Dir[] => (d === 'mix' ? ['n2i', 'i2n'] : [d]);
 export const seen = (n: string, f: Record<string, Facet>) => !!(f[`${n}:n2i`]?.reps || f[`${n}:i2n`]?.reps);
 const known = (f: Facet | undefined) => !!(f && f.reps > 0);
+const RECENT_MS = 15 * 60_000;
 
 export function shuffle<T>(a: T[], rnd = Math.random): T[] {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -49,33 +54,29 @@ export function dueList(c: Ctx, dir: DirSetting, at = c.now): { n: string; dir: 
   return out.sort((a, b) => a.r - b.r);
 }
 
-/**
- * Directions never tested on cards already known the other way.
- * Waits 4 h after the other direction's last review: testing it minutes later
- * only measures short-term memory and would give the model a false first reading.
- */
+/** Directions never tested on cards already known the other way. */
 export function untestedList(c: Ctx, dir: DirSetting): { n: string; dir: Dir }[] {
   const out: { n: string; dir: Dir }[] = [];
   for (const n of NUMS) {
     for (const d of dirsOf(dir)) {
       const other: Dir = d === 'n2i' ? 'i2n' : 'n2i';
-      const o = c.facets[`${n}:${other}`];
-      if (!known(c.facets[`${n}:${d}`]) && known(o) && o.s >= 1 && c.now - o.last >= 4 * 3600_000) out.push({ n, dir: d });
+      if (!known(c.facets[`${n}:${d}`]) && known(c.facets[`${n}:${other}`])) out.push({ n, dir: d });
     }
   }
   return out;
 }
 
-export function newList(c: Ctx, count: number, rnd = Math.random): string[] {
+export function newList(c: Ctx, count: number, rnd = Math.random, exclude: Set<string> = new Set()): string[] {
   const { rangeFrom, rangeTo, newOrder } = c.settings;
-  const pool = NUMS.filter((n) => +n >= rangeFrom && +n <= rangeTo && !seen(n, c.facets));
+  const inRange = (n: string) => +n >= Math.min(rangeFrom, rangeTo) && +n <= Math.max(rangeFrom, rangeTo);
+  let pool = NUMS.filter((n) => inRange(n) && !seen(n, c.facets) && !exclude.has(n));
+  // range used up? keep going with the rest of 00–99 instead of stopping
+  if (pool.length < count) pool = pool.concat(NUMS.filter((n) => !inRange(n) && !seen(n, c.facets) && !exclude.has(n)));
   const order = newOrder === 'random' ? shuffle(pool.slice(), rnd) : pool;
   return order.slice(0, Math.max(0, count));
 }
 
-export function newLeftToday(c: Ctx): number {
-  return Math.max(0, c.settings.newPerDay - c.newToday);
-}
+export const unseenCount = (c: Ctx) => NUMS.filter((n) => !seen(n, c.facets)).length;
 
 /** For a card in a mixed round: the direction that needs work. */
 export function pickDir(n: string, c: Ctx, setting: DirSetting): Dir {
@@ -83,9 +84,11 @@ export function pickDir(n: string, c: Ctx, setting: DirSetting): Dir {
   const a = c.facets[`${n}:n2i`];
   const b = c.facets[`${n}:i2n`];
   if (!known(a)) return 'n2i';
-  if (!known(b)) return a.s >= 1 ? 'i2n' : 'n2i';
+  if (!known(b)) return 'i2n';
   return (facetScore(a, c.now, c.k) ?? 0) <= (facetScore(b, c.now, c.k) ?? 0) ? 'n2i' : 'i2n';
 }
+
+const lastSeen = (n: string, c: Ctx) => Math.max(c.facets[`${n}:n2i`]?.last || 0, c.facets[`${n}:i2n`]?.last || 0);
 
 /** Weakness ranking of known cards: low score first, leeches and lapses pushed up. */
 export function weakRank(c: Ctx): { n: string; score: number; weakness: number }[] {
@@ -98,6 +101,15 @@ export function weakRank(c: Ctx): { n: string; score: number; weakness: number }
     out.push({ n, score: kn.score ?? 0, weakness: Math.round(w * 10) / 10 });
   }
   return out.sort((a, b) => b.weakness - a.weakness);
+}
+
+/** Known cards for extra practice: weakest first, anything answered in the last 15 min goes last. */
+export function practiceList(c: Ctx, exclude: Set<string>): { n: string; score: number }[] {
+  return weakRank(c)
+    .filter((w) => !exclude.has(w.n))
+    .map((w) => ({ n: w.n, score: w.score, key: w.weakness - (c.now - lastSeen(w.n, c) < RECENT_MS ? 1000 : 0) }))
+    .sort((a, b) => b.key - a.key)
+    .map(({ n, score }) => ({ n, score }));
 }
 
 export interface Pair { a: string; b: string; count: number }
@@ -117,7 +129,7 @@ export function confusionPairs(facets: Record<string, Facet>): Pair[] {
 }
 
 /** Put each card's strongest confusion partner right after it (≤ 20 % extra). */
-function addContrast(items: QItem[], c: Ctx, pairs: Pair[], size: number): QItem[] {
+function addContrast(items: QItem[], c: Ctx, pairs: Pair[], size: number, exclude: Set<string>): QItem[] {
   const strong = pairs.filter((p) => p.count >= 2);
   if (!strong.length) return items;
   const inRound = new Set(items.map((i) => i.n));
@@ -130,7 +142,7 @@ function addContrast(items: QItem[], c: Ctx, pairs: Pair[], size: number): QItem
     const p = strong.find((q) => q.a === it.n || q.b === it.n);
     if (!p) continue;
     const other = p.a === it.n ? p.b : p.a;
-    if (inRound.has(other) || !seen(other, c.facets)) continue;
+    if (inRound.has(other) || exclude.has(other) || !seen(other, c.facets)) continue;
     inRound.add(other);
     out.push({ n: other, dir: it.dir, isNew: false, repeat: 0, why: `mixed up with ${it.n}` });
     added++;
@@ -154,43 +166,68 @@ function spread<T>(a: T[], b: T[]): T[] {
   return out;
 }
 
-export interface RoundOpts { focus: Focus; size: number; from?: number; to?: number; cards?: string[]; rnd?: () => number }
+export interface RoundOpts { focus: Focus; size: number; from?: number; to?: number; cards?: string[]; exclude?: string[]; rnd?: () => number }
+
+/** What a smart round would contain, by kind (for the home screen). */
+export interface SmartPlan { due: QItem[]; other: QItem[]; fresh: QItem[]; extra: QItem[] }
+
+export function smartPlan(c: Ctx, size: number, rnd = Math.random, exclude: Set<string> = new Set()): SmartPlan {
+  const dir = c.settings.dir;
+  const taken = new Set(exclude);
+  const due = dueList(c, dir).filter((d) => !taken.has(d.n)).slice(0, size)
+    .map<QItem>((d) => ({ n: d.n, dir: d.dir, isNew: false, repeat: 0, why: `${Math.round(d.r * 100)}% recall` }));
+  due.forEach((d) => taken.add(d.n));
+  const other: QItem[] = [];
+  for (const u of shuffle(untestedList(c, dir), rnd)) {
+    if (due.length + other.length >= size) break;
+    if (taken.has(u.n)) continue;
+    taken.add(u.n);
+    other.push({ n: u.n, dir: u.dir, isNew: false, repeat: 0, why: 'first time this way' });
+  }
+  const room = size - due.length - other.length;
+  const share = Math.min(1, Math.max(0, c.settings.newShare));
+  const fresh = newList(c, room > 0 ? Math.ceil(room * share) : 0, rnd, taken)
+    .map<QItem>((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
+  fresh.forEach((q) => taken.add(q.n));
+  let extra = practiceList(c, taken).slice(0, Math.max(0, room - fresh.length))
+    .map<QItem>((w) => ({ n: w.n, dir: pickDir(w.n, c, dir), isNew: false, repeat: 0, why: 'extra practice' }));
+  // no known cards left to practise: fill with more new ones rather than a short round
+  if (fresh.length + extra.length < room) {
+    extra.forEach((q) => taken.add(q.n));
+    const more = newList(c, room - fresh.length - extra.length, rnd, taken)
+      .map<QItem>((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
+    extra = extra.concat(more);
+  }
+  return { due, other, fresh, extra };
+}
 
 export function buildRound(c: Ctx, o: RoundOpts): QItem[] {
   const rnd = o.rnd || Math.random;
   const dir = c.settings.dir;
   const size = Math.max(1, o.size);
+  const ex = new Set(o.exclude || []);
   const pairs = confusionPairs(c.facets);
   switch (o.focus) {
     case 'smart': {
-      const due = dueList(c, dir).slice(0, size)
-        .map<QItem>((d) => ({ n: d.n, dir: d.dir, isNew: false, repeat: 0, why: `${Math.round(d.r * 100)}% recall` }));
-      const taken = new Set(due.map((d) => d.n));
-      const unt = untestedList(c, dir).filter((u) => !taken.has(u.n));
-      const fill: QItem[] = [];
-      for (const u of shuffle(unt, rnd)) {
-        if (due.length + fill.length >= size) break;
-        if (taken.has(u.n)) continue;
-        taken.add(u.n);
-        fill.push({ n: u.n, dir: u.dir, isNew: false, repeat: 0, why: 'first time this way' });
-      }
-      const room = size - due.length - fill.length;
-      const fresh = newList(c, Math.min(room, newLeftToday(c)), rnd)
-        .map<QItem>((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
-      const old = addContrast(shuffle([...due, ...fill], rnd), c, pairs, size);
-      return spread(old, fresh);
+      const p = smartPlan(c, size, rnd, ex);
+      const head = addContrast(shuffle([...p.due, ...p.other], rnd), c, pairs, size, ex);
+      return spread([...head, ...p.extra], p.fresh);
     }
     case 'weak': {
-      const list = weakRank(c).filter((w) => w.score < 85).slice(0, size);
-      const items = list.map<QItem>((w) => ({ n: w.n, dir: pickDir(w.n, c, dir), isNew: false, repeat: 0, why: `score ${w.score}` }));
-      return addContrast(shuffle(items, rnd), c, pairs, size);
+      const items = weakRank(c).filter((w) => !ex.has(w.n)).slice(0, size)
+        .map<QItem>((w) => ({ n: w.n, dir: pickDir(w.n, c, dir), isNew: false, repeat: 0, why: `score ${w.score}` }));
+      return addContrast(shuffle(items, rnd), c, pairs, size, ex);
+    }
+    case 'known': {
+      const ns = shuffle(NUMS.filter((n) => seen(n, c.facets) && !ex.has(n)), rnd).slice(0, size);
+      return ns.map((n) => ({ n, dir: pickDir(n, c, dir), isNew: false, repeat: 0, why: '' }));
     }
     case 'new':
-      return newList(c, size, rnd).map((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
+      return newList(c, size, rnd, ex).map((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
     case 'range': {
       const from = Math.min(o.from ?? 0, o.to ?? 99);
       const to = Math.max(o.from ?? 0, o.to ?? 99);
-      const ns = NUMS.filter((n) => +n >= from && +n <= to);
+      const ns = NUMS.filter((n) => +n >= from && +n <= to && !ex.has(n));
       return shuffle(ns.map((n) => ({ n, dir: pickDir(n, c, dir), isNew: !seen(n, c.facets), repeat: 0, why: 'range' })), rnd);
     }
     case 'confusions': {
@@ -214,9 +251,9 @@ export function buildRound(c: Ctx, o: RoundOpts): QItem[] {
   }
 }
 
-/** After a miss: bring the card back a few cards later (max twice per round). */
+/** After a miss: the card comes back a few cards later, again and again until you get it. */
 export function requeue(queue: QItem[], idx: number, item: QItem, missed: boolean): QItem[] {
-  if (!missed || item.repeat >= 2) return queue;
+  if (!missed) return queue;
   const q = queue.slice();
   const at = Math.min(q.length, idx + 1 + (item.repeat === 0 ? 3 : 5));
   q.splice(at, 0, { ...item, repeat: item.repeat + 1, isNew: false, why: 'try again' });

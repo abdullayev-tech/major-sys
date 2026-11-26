@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cardKnow, applyAnswer, blankFacet, type Answer } from '../core/memory';
 import { buildRound, requeue, shuffle, type QItem } from '../core/scheduler';
-import { S, endSession, recordAnswer, startSession, tuning, useStore, ctx } from '../core/store';
-import type { Card, DirSetting, Focus, Input, Rating, Review, Session as Sess, Speed } from '../core/types';
+import { S, endSession, recordAnswer, sprintBest, startSession, tuning, useStore, ctx } from '../core/store';
+import type { Card, DirSetting, Focus, Input, Mode, Rating, Review, Session as Sess, Speed } from '../core/types';
 import { NUMS } from '../core/types';
 import { buzz, tap } from '../core/platform';
 import { median } from '../core/analytics';
@@ -26,7 +26,10 @@ export interface RoundSpec {
   from?: number;
   to?: number;
   cards?: string[];
+  mode: Mode;
 }
+
+export const SPRINT_MS = 60_000;
 
 type Phase = 'front' | 'typing' | 'back' | 'result' | 'done';
 
@@ -86,6 +89,10 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
   const busy = useRef(false);
   const typedRef = useRef('');
   const before = useRef<Record<string, number | null>>({});
+  const startedAt = useRef(Date.now());
+  const [, setClock] = useState(0); // re-render tick for the sprint countdown
+  const sprintLeft = spec.mode === 'sprint' ? Math.max(0, SPRINT_MS - (Date.now() - startedAt.current)) : 0;
+  const doneRef = useRef(false);
 
   const item = queue[idx];
   const card = item ? st.cards[item.n] : undefined;
@@ -97,7 +104,7 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
   useEffect(() => {
     const now = Date.now();
     spec.items.forEach((q) => { before.current[q.n] = cardKnow(q.n, S.facets, now, S.meta.k).score; });
-    startSession(spec.focus, spec.speed, spec.dir, spec.items.length).then(setSess);
+    startSession(spec.focus, spec.speed, spec.dir, spec.items.length, spec.mode).then((s) => { startedAt.current = Date.now(); setSess(s); });
   }, []);
 
   // new card on screen
@@ -114,15 +121,39 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
   }, [idx, item?.n, item?.dir, item?.repeat]);
 
   const finish = useCallback(async (abandoned: boolean) => {
+    if (doneRef.current) return; // quitting and the sprint clock can't both end it
+    doneRef.current = true;
     if (sess) await endSession(sess, abandoned);
     setStopped(abandoned);
     setPhase('done');
   }, [sess]);
 
+  /** Endless and sprint: keep the queue topped up with the best next cards. */
+  const refill = useCallback(() => {
+    const q = qRef.current;
+    const recent = q.slice(Math.max(0, idx - 8)).map((x) => x.n);
+    const focus: Focus = spec.mode === 'sprint' ? spec.focus : 'smart';
+    let more = buildRound(ctx(), { focus, size: 10, exclude: recent });
+    if (!more.length) more = buildRound(ctx(), { focus, size: 10, exclude: [q[idx]?.n].filter(Boolean) as string[] });
+    if (!more.length) more = buildRound(ctx(), { focus: 'smart', size: 10, exclude: [q[idx]?.n].filter(Boolean) as string[] });
+    if (more.length) setQueue((x) => [...x, ...more]);
+  }, [idx, spec.mode, spec.focus]);
+
   const advance = useCallback(() => {
+    if (spec.mode !== 'round' && idx + 2 >= qRef.current.length) refill();
     if (idx + 1 >= qRef.current.length) finish(false);
     else setIdx(idx + 1);
-  }, [idx, finish]);
+  }, [idx, finish, refill, spec.mode]);
+
+  // sprint clock: one fixed deadline, independent of how fast the screen changes
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    if (spec.mode !== 'sprint' || !sess) return;
+    const tick = setInterval(() => setClock((x) => x + 1), 250);
+    const end = setTimeout(() => finishRef.current(false), Math.max(0, SPRINT_MS - (Date.now() - startedAt.current)));
+    return () => { clearInterval(tick); clearTimeout(end); };
+  }, [spec.mode, sess]);
 
   const commit = useCallback(async (p: { raw: number; correct: boolean; answer?: string; timedOut?: boolean; at?: number }) => {
     if (!sess || !item || busy.current) return null;
@@ -231,7 +262,7 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     return () => window.removeEventListener('keydown', h);
   });
 
-  if (phase === 'done') return <Summary spec={spec} log={log} stopped={stopped} before={before.current} onExit={onExit} onAgain={onAgain} />;
+  if (phase === 'done') return <Summary spec={spec} log={log} stopped={stopped} before={before.current} sessId={sess?.id || ''} onExit={onExit} onAgain={onAgain} />;
   if (!item || !card) return null;
 
   const facet = S.facets[`${item.n}:${item.dir}`] || blankFacet(item.n, item.dir);
@@ -247,8 +278,9 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     <div class="session">
       <div class="bar">
         <button class="x" onClick={quit} aria-label="End round">×</button>
-        <div class="prog"><b style={{ width: `${(idx / queue.length) * 100}%` }} /></div>
-        <span class="cnt">{idx + 1} / {queue.length}</span>
+        {spec.mode === 'round' && <><div class="prog"><b style={{ width: `${(idx / queue.length) * 100}%` }} /></div><span class="cnt">{idx + 1} / {queue.length}</span></>}
+        {spec.mode === 'endless' && <><div class="prog endless"><b /></div><span class="cnt">∞ · {log.length} answered</span></>}
+        {spec.mode === 'sprint' && <><div class="prog"><b style={{ width: `${(sprintLeft / SPRINT_MS) * 100}%`, transition: 'none' }} /></div><span class="cnt">{Math.ceil(sprintLeft / 1000)} s · {log.filter((r) => r.rating >= 2).length} right</span></>}
       </div>
       {limitMs > 0 && (phase === 'front' || phase === 'result') && (
         <div class={`timer${timedOut ? ' out' : ''}`}><b key={`${idx}-${item.repeat}`} style={{ animationDuration: `${limitMs}ms` }} /></div>
@@ -333,7 +365,7 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
   );
 }
 
-function Summary({ spec, log, stopped, before, onExit, onAgain }: { spec: RoundSpec; log: Review[]; stopped: boolean; before: Record<string, number | null>; onExit: () => void; onAgain: (s: RoundSpec) => void }) {
+function Summary({ spec, log, stopped, before, sessId, onExit, onAgain }: { spec: RoundSpec; log: Review[]; stopped: boolean; before: Record<string, number | null>; sessId: string; onExit: () => void; onAgain: (s: RoundSpec) => void }) {
   const st = useStore();
   const now = Date.now();
   const first = log.filter((r) => r.repeat === 0);
@@ -348,18 +380,32 @@ function Summary({ spec, log, stopped, before, onExit, onAgain }: { spec: RoundS
   const nextDue = Object.values(st.facets).filter((f) => f.reps && f.due > now).sort((a, b) => a.due - b.due)[0];
   const chips = (a: string[]) => a.map((n) => <Chip key={n} onClick={() => openSheet(<CardSheet n={n} />)}><b>{n}</b> {st.cards[n]?.title}</Chip>);
 
-  const again = () => {
+  const again = (focus: Focus = spec.focus) => {
     const c = ctx();
-    const items = buildRound(c, { focus: spec.focus, size: spec.size, from: spec.from, to: spec.to, cards: spec.focus === 'list' ? spec.cards : undefined });
-    if (!items.length) { toast(spec.focus === 'smart' ? 'All caught up: nothing is due' : 'Nothing left for this focus'); return; }
-    onAgain({ ...spec, items });
+    let used = focus;
+    let items = buildRound(c, { focus, size: spec.size, from: spec.from, to: spec.to, cards: focus === 'list' ? spec.cards : undefined });
+    if (!items.length) { used = 'smart'; items = buildRound(c, { focus: 'smart', size: spec.size }); }
+    if (!items.length) { toast('No cards to play'); return; }
+    onAgain({ ...spec, focus: used, items });
   };
+  const right = log.filter((r) => r.rating >= 2).length;
+  const best = spec.mode === 'sprint' ? sprintBest(spec.speed, sessId) : 0;
 
   return (
     <div class="done">
-      <span class="tag">{stopped ? 'Round stopped: every answer is saved' : 'Round complete'}</span>
-      <div class="dk">{first.length ? Math.round((ok / first.length) * 100) : 0}%</div>
-      <p class="muted">{ok} of {first.length} right on the first try{ms.length ? ` · typical recall ${secs(median(ms))}` : ''}</p>
+      {spec.mode === 'sprint' ? (
+        <>
+          <span class="tag">{right > best && best > 0 ? 'New record!' : 'Sprint over'}</span>
+          <div class="dk">{right}</div>
+          <p class="muted">right in 60 s · {best ? `best before: ${best}` : 'your first sprint'}{ms.length ? ` · typical recall ${secs(median(ms))}` : ''}</p>
+        </>
+      ) : (
+        <>
+          <span class="tag">{spec.mode === 'endless' ? `Session saved · ${log.length} answers` : stopped ? 'Round stopped: every answer is saved' : 'Round complete'}</span>
+          <div class="dk">{first.length ? Math.round((ok / first.length) * 100) : 0}%</div>
+          <p class="muted">{ok} of {first.length} right on the first try{ms.length ? ` · typical recall ${secs(median(ms))}` : ''}</p>
+        </>
+      )}
       <div class="moves">
         {instant > 0 && <p class="note good"><Icon name="bolt" /> {instant} instant answer{instant > 1 ? 's' : ''}: these are moving far out.</p>}
         {adjusted > 0 && <p class="note">{adjusted} slow "Easy"/"Good" answer{adjusted > 1 ? 's were' : ' was'} counted one step lower. Easy means instant.</p>}
@@ -368,7 +414,8 @@ function Summary({ spec, log, stopped, before, onExit, onAgain }: { spec: RoundS
         {missed.length > 0 && <><p class="lbl">Missed: coming back soon</p><div class="row">{chips(missed)}</div></>}
         {nextDue && <p class="muted">Next review {until(nextDue.due, now)} ({nextDue.n}).</p>}
       </div>
-      <button class="btn solid" onClick={again}>Another round</button>
+      <button class="btn solid" onClick={() => again()}>{spec.mode === 'sprint' ? 'Sprint again' : spec.mode === 'endless' ? 'Keep going' : 'Another round'}</button>
+      {missed.length > 0 && spec.focus !== 'list' && <button class="btn" onClick={() => onAgain({ ...spec, mode: 'round', focus: 'list', cards: missed, items: buildRound(ctx(), { focus: 'list', size: 100, cards: missed }) })}>Drill the {missed.length} missed</button>}
       <button class="btn" onClick={onExit}>Done</button>
     </div>
   );
