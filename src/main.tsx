@@ -11,6 +11,7 @@ import { listenForTaps, syncReminders, syncSoon } from './core/notify';
 import { native, setHaptics } from './core/platform';
 import { S, changed, init, logEvent, onDataChange } from './core/store';
 import { App } from './ui/App';
+import { openDailyFromOutside } from './ui/roundBus';
 import { handleBack } from './ui/shared';
 
 render(<App />, document.getElementById('app')!);
@@ -38,5 +39,5 @@ if (native) {
     else syncReminders().catch(() => {});
   });
   CapApp.addListener('backButton', () => { if (!handleBack()) CapApp.minimizeApp(); });
-  listenForTaps(() => changed());
+  listenForTaps((kind) => { changed(); if (kind === 'daily3') setTimeout(openDailyFromOutside, 0); });
 }

@@ -6,12 +6,13 @@ import { confusionPairs, dueList, smartPlan, unseenCount, weakRank } from '../co
 import { ctx, saveSettings, sprintBest, useStore } from '../core/store';
 import { NUMS } from '../core/types';
 import { CardSheet } from './CardSheet';
+import { DailyStrip } from './Daily';
 import type { RoundRequest } from './roundBus';
-import { Chip, Icon, Seg, closeSheet, openSheet, until } from './shared';
+import { Chip, Icon, Seg, closeSheet, openSheet, pic, until } from './shared';
 
 interface Tip { id: string; text: string; label: string; go: () => void }
 
-export function Learn({ start, openNumbers }: { start: (r: RoundRequest) => void; openNumbers: () => void }) {
+export function Learn({ start, openNumbers, openDaily }: { start: (r: RoundRequest) => void; openNumbers: () => void; openDaily: () => void }) {
   const st = useStore();
   const set = st.settings;
   const now = Date.now();
@@ -27,7 +28,7 @@ export function Learn({ start, openNumbers }: { start: (r: RoundRequest) => void
   const ov = overview(st.facets, [], now, st.meta.k);
   const upcoming = Object.values(st.facets).filter((f) => f.reps && f.due > now).sort((a, b) => a.due - b.due);
   const best = sprintBest(set.speed);
-  const perfect = st.drills.filter((d) => d.pairsOk === d.pairs).reduce((m, d) => Math.max(m, d.length), 0);
+  const perfect = st.drills.filter((d) => d.pairsOk === d.pairs && !d.daily).reduce((m, d) => Math.max(m, d.length), 0);
 
   // ---- coach: suggestions only, never a gate
   const tips: Tip[] = [];
@@ -59,6 +60,8 @@ export function Learn({ start, openNumbers }: { start: (r: RoundRequest) => void
         </button>
       </div>
 
+      <DailyStrip open={openDaily} />
+
       {tips.length > 0 && (
         <div class="coach">
           {tips.slice(0, 2).map((t) => (
@@ -84,13 +87,13 @@ export function Learn({ start, openNumbers }: { start: (r: RoundRequest) => void
       <p class="lbl">More ways to train</p>
       <div class="modes">
         <button onClick={() => start({ focus: 'smart', mode: 'endless' })}>
-          <b>Endless</b><small>Never stops. Always the best next card.</small>
+          <i aria-hidden="true">♾️</i><b>Endless</b><small>Never stops. Always the best next card.</small>
         </button>
         <button onClick={() => start({ focus: ov.seen ? 'known' : 'smart', mode: 'sprint' })}>
-          <b>60-s Sprint</b><small>{best ? `Your best: ${best} right` : 'How many can you get in a minute?'}</small>
+          <i aria-hidden="true">⏱️</i><b>60-s Sprint</b><small>{best ? `Your best: ${best} right` : 'How many can you get in a minute?'}</small>
         </button>
         <button onClick={openNumbers}>
-          <b>Real numbers</b><small>{perfect ? `Longest perfect: ${perfect} digits` : 'Memorise a long number, type it back'}</small>
+          <i aria-hidden="true">🔢</i><b>Real numbers</b><small>{perfect ? `Longest perfect: ${perfect} digits` : 'Memorise a long number, type it back'}</small>
         </button>
       </div>
 
@@ -122,7 +125,7 @@ export function Learn({ start, openNumbers }: { start: (r: RoundRequest) => void
       {weak.length > 0 && (
         <>
           <p class="lbl">Trouble numbers</p>
-          <div class="row">{weak.slice(0, 6).map((w) => <Chip key={w.n} onClick={() => openSheet(<CardSheet n={w.n} />)}><b>{w.n}</b> {st.cards[w.n]?.title}</Chip>)}</div>
+          <div class="row">{weak.slice(0, 6).map((w) => <Chip key={w.n} onClick={() => openSheet(<CardSheet n={w.n} />)}><b>{w.n}</b> {pic(st.cards[w.n])}</Chip>)}</div>
         </>
       )}
     </div>

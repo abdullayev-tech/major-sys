@@ -5,7 +5,7 @@ import { cardKnow } from '../core/memory';
 import { useStore } from '../core/store';
 import { NUMS } from '../core/types';
 import { CardSheet } from './CardSheet';
-import { Chip, NumTile, openSheet } from './shared';
+import { Chip, NumTile, openSheet, pic } from './shared';
 import { ImportSheet } from './ImportSheet';
 
 type Filter = 'all' | 'weak' | 'slow' | 'mixups' | 'risk' | 'new' | 'edited';
@@ -49,7 +49,7 @@ export function Cards() {
           <button class="item" key={n} onClick={() => openSheet(<CardSheet n={n} />)}>
             <NumTile n={n} level={kn.level} />
             <span class="grow">
-              <strong>{c.title}</strong>
+              <strong>{pic(c)}</strong>
               <p>{c.link}</p>
             </span>
             <span class="score">{kn.score ?? ''}{dg.includes('leech') ? <em class="flag bad">!</em> : dg.includes('confused') ? <em class="flag">↔</em> : null}</span>

@@ -1,26 +1,46 @@
 /* Card detail: what the app knows about this number, and hand editing. */
 import { useState } from 'preact/hooks';
 import { cardDiagnoses, cardStats } from '../core/analytics';
-import { EDITABLE } from '../core/io';
+import { EDITABLE, swapBackup } from '../core/io';
 import { cardKnow } from '../core/memory';
 import { S, defaultCards, restoreDefaultCards, saveCard, useStore } from '../core/store';
 import type { Card } from '../core/types';
 import { CardInfo } from './Session';
-import { LEVEL_NAME, NumTile, closeSheet, openSheet, secs, toast, until } from './shared';
+import { Emo, LEVEL_NAME, NumTile, closeSheet, openSheet, pic, secs, toast, until } from './shared';
 import { startRoundFromOutside } from './roundBus';
 
 const LABEL: Record<string, string> = {
-  title: 'Picture', scene: 'Scene (what it does)', link: 'Link (why it means this number)', type: 'Type', risk: 'Confusion risk',
+  title: 'Picture', emoji: 'Emoji (one picture you recognise at a glance)', scene: 'Scene (what it does)', link: 'Link (why it means this number)', type: 'Type', risk: 'Confusion risk',
   watch: 'Watch out (how to tell it apart)', backup: 'Backup picture', notes: 'Notes',
 };
 const DOTS = ['', 'miss', 'hard', 'good', 'easy'];
 
-export function CardSheet({ n }: { n: string }) {
+export function CardSheet({ n, swap: askSwap }: { n: string; swap?: boolean }) {
   const st = useStore();
   const [edit, setEdit] = useState(false);
+  const [swap, setSwap] = useState(!!askSwap && !!st.cards[n]?.backup);
   const card = st.cards[n];
   if (!card) return null;
   if (edit) return <EditCard card={card} onDone={() => setEdit(false)} />;
+  if (swap) {
+    const def = defaultCards().find((c) => c.n === n);
+    const next = swapBackup(card, def);
+    const reviews = S.reviews.filter((r) => r.n === n && r.ts > (S.resets[n] || 0)).length;
+    return (
+      <div>
+        <h2>Switch {n} to {next.title}?</h2>
+        <p class="muted">{card.title} becomes the backup, so you can switch back later. {reviews ? `This card's memory starts again from zero (its ${reviews} answers stay in the log), because a new picture has to be learned fresh.` : ''}</p>
+        {!next.link && <p class="muted">Give it a link afterwards: why does {next.title} mean {n}?</p>}
+        <button class="btn solid" onClick={async () => {
+          await saveCard(next, true);
+          setSwap(false);
+          toast(`${next.title} is now the picture for ${n}`);
+          if (!next.link || !next.emoji) setEdit(true);
+        }}>Switch picture</button>
+        <button class="btn" onClick={() => setSwap(false)}>Keep {card.title}</button>
+      </div>
+    );
+  }
   const now = Date.now();
   const kn = cardKnow(n, st.facets, now, st.meta.k);
   const stats = cardStats(n, st.facets, now, st.meta.k);
@@ -35,7 +55,7 @@ export function CardSheet({ n }: { n: string }) {
       <div class="dh">
         <NumTile n={n} level={kn.level} size="big" />
         <div>
-          <h2>{card.title}</h2>
+          <h2><Emo card={card} cls="emo mid" /> {card.title}</h2>
           <p class="scene">{card.scene}</p>
           <p class="lvl">{LEVEL_NAME[kn.level]}{kn.score !== null ? ` · ${kn.score}/100` : ''}</p>
         </div>
@@ -66,19 +86,14 @@ export function CardSheet({ n }: { n: string }) {
       {confList.length > 0 && (
         <>
           <p class="lbl">Mixed up with</p>
-          <div class="row">{confList.map(([x, c]) => <button class="chip" key={x} onClick={() => openSheet(<CardSheet n={x} />)}><b>{x}</b> {st.cards[x]?.title} ×{c}</button>)}</div>
+          <div class="row">{confList.map(([x, c]) => <button class="chip" key={x} onClick={() => openSheet(<CardSheet n={x} />)}><b>{x}</b> {pic(st.cards[x])} ×{c}</button>)}</div>
         </>
       )}
 
       <div class="actions">
         <button class="btn solid" onClick={() => { closeSheet(); startRoundFromOutside({ focus: 'list', cards: [n, ...confList.map(([x]) => x).slice(0, 3)] }); }}>Drill it{confList.length ? ' with its mix-ups' : ''}</button>
         <button class="btn" onClick={() => setEdit(true)}>Edit card</button>
-        {card.backup && (
-          <button class="btn" onClick={() => {
-            const next: Card = { ...card, title: card.backup, scene: '', backup: `${card.title}${card.scene ? ' — ' + card.scene : ''}` };
-            saveCard(next, true).then(() => toast('Backup is now the main picture; memory reset'));
-          }}>Use the backup picture</button>
-        )}
+        {card.backup && <button class="btn" onClick={() => setSwap(true)}>Use the backup picture</button>}
       </div>
       <button class="btn" onClick={closeSheet}>Close</button>
     </div>
@@ -97,7 +112,7 @@ function EditCard({ card, onDone }: { card: Card; onDone: () => void }) {
         <select value={v.risk} onChange={(e) => setV({ ...v, risk: (e.target as HTMLSelectElement).value })}>
           <option value="">None</option><option>Medium</option><option>High</option>
         </select>
-      ) : f === 'title' || f === 'type' || f === 'backup' ? (
+      ) : f === 'title' || f === 'type' || f === 'backup' || f === 'emoji' ? (
         <input value={v[f]} onInput={(e) => setV({ ...v, [f]: (e.target as HTMLInputElement).value })} />
       ) : (
         <textarea rows={2} value={v[f]} onInput={(e) => setV({ ...v, [f]: (e.target as HTMLTextAreaElement).value })} />
@@ -115,6 +130,7 @@ function EditCard({ card, onDone }: { card: Card; onDone: () => void }) {
       <button class="btn solid" onClick={async () => {
         const clean = { ...v };
         for (const f of EDITABLE) clean[f] = (clean[f] || '').trim();
+        if ([...clean.emoji].length > 8) { toast('One or two emoji is plenty'); return; }
         if (!clean.title) { toast('The picture needs a name'); return; }
         await saveCard(clean, titleChanged && reset);
         toast('Saved');

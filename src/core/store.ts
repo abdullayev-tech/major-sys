@@ -7,10 +7,11 @@ import DEFAULT_CARDS from '../data/default-cards.json';
 import { dayKey } from './analytics';
 import * as db from './db';
 import { fitK } from './fsrs';
-import type { Backup, Change } from './io';
+import { repairCard, type Backup, type Change } from './io';
 import { applyAnswer, blankFacet, replay, type Answer, type Tuning } from './memory';
 import type { Ctx } from './scheduler';
-import type { AppEvent, Card, Dir, DirSetting, Drill, Facet, Focus, Meta, Mode, Review, Session, Settings, Speed } from './types';
+import { dailyReps, dayOf, REP_GAPS } from './daily';
+import type { AppEvent, Card, DailyPick, Dir, DirSetting, Drill, Facet, Focus, Meta, Mode, Review, Session, Settings, Speed } from './types';
 import { DAY, NUMS } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +30,7 @@ export interface State {
   reviews: Review[];
   sessions: Session[];
   drills: Drill[];
+  daily: Record<string, DailyPick>; // day → that day's Daily 3
   settings: Settings;
   meta: Meta;
   resets: Record<string, number>; // n → time its memory was reset (older reviews ignored on replay)
@@ -37,7 +39,7 @@ export interface State {
 }
 
 export const S: State = {
-  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], drills: [], settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
+  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], drills: [], daily: {}, settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
   resets: {}, firstSeen: {}, v: 0,
 };
 
@@ -66,13 +68,20 @@ function mergeSettings(x: Partial<Settings> | undefined): Settings {
 export async function init(): Promise<void> {
   try {
     db.persistStorage();
-    const [cards, facets, reviews, sessions, drills, settings, meta, resets] = await Promise.all([
+    const [cards, facets, reviews, sessions, drills, daily, settings, meta, resets] = await Promise.all([
       db.getAll<Card>('cards'), db.getAll<Facet>('facets'), db.getAll<Review>('reviews'), db.getAll<Session>('sessions'), db.getAll<Drill>('drills'),
-      db.getKV<Settings>('settings'), db.getKV<Meta>('meta'), db.getKV<Record<string, number>>('resets'),
+      db.getAll<DailyPick>('daily'), db.getKV<Settings>('settings'), db.getKV<Meta>('meta'), db.getKV<Record<string, number>>('resets'),
     ]);
     const byN: Record<string, Card> = {};
-    cards.forEach((c) => { byN[c.n] = c; });
-    const missing = defaultCards().filter((c) => !byN[c.n]);
+    const defs = Object.fromEntries(defaultCards().map((c) => [c.n, c]));
+    const fixed: Card[] = [];
+    cards.forEach((c) => {
+      const r = repairCard(c, defs[c.n]); // older builds: no emoji; a swap that glued "title — scene" together
+      if (r) fixed.push(r);
+      byN[c.n] = r || c;
+    });
+    if (fixed.length) await db.write([{ t: 'cards', put: fixed }]);
+    const missing = Object.values(defs).filter((c) => !byN[c.n]);
     if (missing.length) { await db.write([{ t: 'cards', put: missing }]); missing.forEach((c) => { byN[c.n] = c; }); }
     S.cards = byN;
     S.facets = {};
@@ -80,6 +89,7 @@ export async function init(): Promise<void> {
     S.reviews = reviews.sort((a, b) => a.ts - b.ts);
     S.sessions = sessions.sort((a, b) => a.startedAt - b.startedAt);
     S.drills = drills.sort((a, b) => a.ts - b.ts);
+    S.daily = Object.fromEntries(daily.map((d) => [d.day, d]));
     S.settings = mergeSettings(settings);
     S.meta = { ...DEFAULT_META, ...(meta || {}) };
     if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); await db.setKV('meta', S.meta); }
@@ -124,7 +134,7 @@ export function ctx(now = Date.now()): Ctx {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   const newToday = Object.values(S.firstSeen).filter((t) => t >= start.getTime()).length;
-  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday };
+  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday, cards: S.cards };
 }
 
 export async function logEvent(type: string, data: unknown = {}) {
@@ -175,6 +185,28 @@ export async function recordDrill(d: Drill): Promise<Drill> {
   changed();
   poke();
   return row;
+}
+
+/* ---------------- Daily 3 ---------------- */
+
+export const todayPick = (now = Date.now()): DailyPick | undefined => S.daily[dayOf(now)];
+
+export async function saveDaily(pick: DailyPick) {
+  const prev = S.daily[pick.day];
+  S.daily = { ...S.daily, [pick.day]: pick };
+  await db.write([{ t: 'daily', put: [pick] }]);
+  if (!prev || prev.cards.join() !== pick.cards.join()) logEvent('daily_pick', { day: pick.day, cards: pick.cards, why: pick.why, before: prev?.cards });
+  changed();
+  poke();
+}
+
+/** The next Daily 3 rep still to come today, for reminders (null when done or not started). */
+export function nextDailyRep(now = Date.now()): { at: number; rep: number; total: number; cards: string[] } | null {
+  const pick = todayPick(now);
+  if (!pick) return null;
+  const r = dailyReps(S.sessions, pick);
+  if (!r.done || r.done >= REP_GAPS.length || dayOf(r.nextAt) !== pick.day) return null;
+  return { at: r.nextAt, rep: r.done + 1, total: r.total, cards: pick.cards };
 }
 
 /** Best sprint score (correct answers) for the current speed. */
@@ -287,10 +319,10 @@ export async function resetMemoryAll() {
 
 export async function eraseEverything() {
   await db.write([
-    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true }, { t: 'drills', clear: true },
+    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true }, { t: 'drills', clear: true }, { t: 'daily', clear: true },
     { t: 'cards', clear: true, put: defaultCards() }, { t: 'kv', clear: true },
   ]);
-  S.facets = {}; S.reviews = []; S.sessions = []; S.drills = []; S.resets = {}; S.firstSeen = {};
+  S.facets = {}; S.reviews = []; S.sessions = []; S.drills = []; S.daily = {}; S.resets = {}; S.firstSeen = {};
   S.cards = Object.fromEntries(defaultCards().map((c) => [c.n, c]));
   S.settings = mergeSettings(undefined);
   S.meta = { ...DEFAULT_META, installedAt: Date.now() };
@@ -303,12 +335,12 @@ export async function fullBackup(): Promise<Backup> {
   const events = await db.getAll<AppEvent>('events');
   return {
     app: 'major-sys', schema: 1, exportedAt: new Date().toISOString(), settings: S.settings, meta: { ...S.meta, resets: S.resets },
-    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events, drills: S.drills },
+    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events, drills: S.drills, daily: Object.values(S.daily) },
   };
 }
 
 export async function restoreBackup(b: Backup) {
-  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[]; drills?: Drill[] };
+  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[]; drills?: Drill[]; daily?: DailyPick[] };
   const meta = { ...DEFAULT_META, ...((b.meta as Partial<Meta>) || {}) };
   const resets = ((b.meta as { resets?: Record<string, number> })?.resets) || {};
   await db.write([
@@ -318,6 +350,7 @@ export async function restoreBackup(b: Backup) {
     { t: 'sessions', clear: true, put: t.sessions || [] },
     { t: 'events', clear: true, put: t.events || [] },
     { t: 'drills', clear: true, put: t.drills || [] },
+    { t: 'daily', clear: true, put: t.daily || [] },
     { t: 'kv', clear: true, put: [{ key: 'settings', value: mergeSettings(b.settings as Settings) }, { key: 'meta', value: meta }, { key: 'resets', value: resets }] },
   ]);
   await init();

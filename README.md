@@ -5,7 +5,8 @@ An offline Android flashcard trainer for a 00–99 peg list (Major system style)
 - **Works with no internet.** All data lives on the phone (IndexedDB). Fonts are bundled.
 - **No limits.** Play as long as you like: smart rounds, Endless, 60-second Sprints, real-number drills. The app recommends; it never blocks.
 - **Two speeds.** ⚡ *Insta*: tap before the bar runs out (default 3 s) or it counts as not known. *No limit*: think, then rate Forgot / Hard / Good / Easy.
-- **Two directions.** Number → picture and picture → number (keypad or 4 choices) are tracked as separate skills.
+- **Two directions.** Number → picture and picture → number (keypad or 4 choices) are tracked as separate skills. Every card has an emoji so it is recognised at a glance.
+- **🎯 Daily 3.** Three cards a day learned deeply: studied with the cards they get mixed up with, linked into one story, repeated 4 times over the day, then seen again in the next two days' deck. On top of normal practice, never instead of it.
 - **Smart reminders.** Local notifications planned from the memory model ("12 cards ready to review · fading first: 47 · 87 · 15").
 - **Everything is logged and exportable** (CSV or JSON, per table), and cards can be edited by hand or imported/patched from CSV/JSON, e.g. output from an AI chat.
 
@@ -74,6 +75,8 @@ Both the pressed button (`raw`) and the rating used (`rating`, `reason`) are log
 - *Real numbers*: a 4–40 digit number appears, you build the story, then type it back. Lost pairs are listed and can be drilled straight away; attempts are logged in the `drills` table.
 - *Weakest 10 / 30 / 50*, *New +10 / +20 / all* (continues past your chosen range when it runs out), *Range* (e.g. a fast Insta placement run over 00–79 you already know), *Mix-ups* (pairs you confused, back to back).
 - A miss comes back 3 cards later, then every 5, until you get it. Cards you mix up are slotted next to each other.
+- *Don't know* (number → picture) shows the answer at once instead of waiting for the Insta bar; on the keypad it saves a guess from being logged as a mix-up.
+- *🎯 Daily 3* ([daily.ts](src/core/daily.ts)): the app suggests the 3 cards that need it most (pictures that keep failing, mix-ups, slow, fading; new cards when few are known), never two look-alikes, skipping the last two days' picks; any can be swapped. *Study*: each card face up with its link, letter code, and its look-alikes side by side (real mix-ups first, then the numbers its "watch out" note names); a leech with a backup offers to switch. *Story*: link the three pictures in order; that is also "today's number" (e.g. 82 86 92), typed back later from the story alone. *Reps*: 4 short quizzes (both directions, each picture followed by its look-alike) at now, +10 min, +1 h, +3 h after the previous one; a reminder comes for the next rep; playing in between is allowed and logged but doesn't count. *Deck*: today's 3 + yesterday's 3 + the day before's 3 + the 11 cards they get mixed up with or you miss most = 20.
 - *Coach tips* on the Learn screen suggest the most useful next step (fading cards, too many new cards today, mix-ups, slow cards, try real numbers) — suggestions only.
 - Every answer is saved the instant it's given; closing the app at 23/40 loses nothing.
 
@@ -90,7 +93,8 @@ Settings → *Your data*. Send files to the share sheet (Drive, Telegram...) or 
 | `card_stats` | number: level, score, recall now, stability, difficulty, fluency, typical time, insta hits, lapses, confusions, diagnosis |
 | `reviews` | answer: `shownAt`, `actAt`, `ratedAt`, `recallMs`, `decideMs`, `limitMs`, `timedOut`, `answer`, `raw`, `rating`, `reason`, model state before/after (`rBefore`, `sBefore`, `sAfter`, `ivDays`...), `pos` in round, `repeat`, hour, weekday |
 | `sessions` | round: focus, mode (round / endless / sprint), speed, direction, planned vs answered, correct, abandoned |
-| `drills` | real-number attempt: number shown, what you typed, study and recall time, pairs lost, peeks |
+| `drills` | real-number attempt: number shown, what you typed, study and recall time, pairs lost, peeks (`daily` = the day, for "today's number") |
+| `daily` | Daily 3 day: the 3 cards, why they were suggested, your story, reps done and when, answers that day, strength then and now |
 | `facets` | raw memory state per number and direction |
 | `cards` | card content (re-importable) |
 | `events` | app open/resume/pause, reminder taps, edits, imports, exports, setting changes |
@@ -99,8 +103,8 @@ Settings → *Your data*. Send files to the share sheet (Drive, Telegram...) or 
 
 ## Editing cards
 
-- **By hand**: Cards → tap a card → *Edit card*. A changed picture can optionally reset that card's memory (its history stays in the log).
-- **Import / patch**: paste or pick CSV / JSON. Columns: `n, title, scene, link, type, risk, watch, backup, notes`; only `n` is required, and aliases like `number`, `name`, `connection` work. *Patch* changes only non-empty fields; *Replace* overwrites all of them; `-` clears a field. You see every change before it's applied. Excel's `7` for `07` and `;`-separated CSVs are handled.
+- **By hand**: Cards → tap a card → *Edit card*. A changed picture can optionally reset that card's memory (its history stays in the log). *Use the backup picture* asks first, keeps the old picture as the backup (pressing it again switches back exactly), and gives a backup like "Tesla (T-S)" a letter link.
+- **Import / patch**: paste or pick CSV / JSON. Columns: `n, title, emoji, scene, link, type, risk, watch, backup, notes`; only `n` is required, and aliases like `number`, `name`, `connection` work. *Patch* changes only non-empty fields; *Replace* overwrites all of them; `-` clears a field. You see every change before it's applied. Excel's `7` for `07` and `;`-separated CSVs are handled.
 - **With an AI**: *Copy prompt + my cards* puts a ready-made prompt (format, rules, your letter code, your current list) on the clipboard. Paste it into any chat, say what you want, and paste the answer back into Import.
 
 ## Develop

@@ -12,11 +12,11 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { native } from './platform';
 import { dueCountAt, dueList, newList, type Ctx } from './scheduler';
-import { S, ctx, logEvent, practicedToday } from './store';
+import { S, ctx, logEvent, nextDailyRep, practicedToday } from './store';
 import { streaks, median } from './analytics';
 import type { Reminders } from './types';
 
-export interface Planned { id: number; at: number; title: string; body: string; kind: 'daily' | 'wave' | 'new' }
+export interface Planned { id: number; at: number; title: string; body: string; kind: 'daily' | 'wave' | 'new' | 'daily3' }
 
 const ID0 = 1000;
 const MAX = 24;
@@ -44,7 +44,8 @@ function quietEnd(ts: number, r: Reminders): number {
   return t;
 }
 
-export interface PlanOpts { now: number; practicedToday: boolean; streak: number; secPerCard: number; newLeft: boolean }
+export interface DailyRep { at: number; rep: number; total: number; label: string }
+export interface PlanOpts { now: number; practicedToday: boolean; streak: number; secPerCard: number; newLeft: boolean; daily?: DailyRep | null }
 
 export function planReminders(c: Ctx, r: Reminders, o: PlanOpts): Planned[] {
   if (!r.enabled) return [];
@@ -84,6 +85,11 @@ export function planReminders(c: Ctx, r: Reminders, o: PlanOpts): Planned[] {
       }
     }
   }
+  // the next Daily 3 rep: the spacing only works if it happens on time
+  const d = o.daily;
+  if (d && d.at > o.now + 60_000 && !inQuiet(d.at, r)) {
+    out.push({ id: 0, at: d.at, kind: 'daily3', title: `Daily 3 · rep ${d.rep} of ${d.total}`, body: `${d.label} · under a minute` });
+  }
   return out.sort((a, b) => a.at - b.at).slice(0, MAX).map((p, i) => ({ ...p, id: ID0 + i }));
 }
 
@@ -117,8 +123,10 @@ function secPerCard(): number {
 export function currentPlan(now = Date.now()): Planned[] {
   const c = ctx(now);
   const newLeft = newList(c, 1).length > 0;
+  const rep = nextDailyRep(now);
+  const daily = rep && { at: rep.at, rep: rep.rep, total: rep.total, label: rep.cards.map((n) => `${n} ${S.cards[n]?.emoji || ''}`.trim()).join(' · ') };
   return planReminders(c, S.settings.reminders, {
-    now, practicedToday: practicedToday(now), streak: streaks(S.reviews, now).streak, secPerCard: secPerCard(), newLeft,
+    now, practicedToday: practicedToday(now), streak: streaks(S.reviews, now).streak, secPerCard: secPerCard(), newLeft, daily,
   });
 }
 

@@ -1,19 +1,24 @@
 /*
  * A round. Every tap is timed:
  *   shownAt  card appears
- *   actAt    first action (tap to flip / first digit / choice)  → recall time
- *   ratedAt  hardness button / answer committed                → decision time
+ *   actAt    first action (tap to flip / first digit / choice / "Don't know")  → recall time
+ *   ratedAt  hardness button / answer committed                               → decision time
  * Each answer is saved the moment it is given.
+ *
+ * Layout: the card takes the free space at the top, every control sits in a dock at the
+ * bottom of the screen (thumb zone). Each card is a fresh element that deals in face down,
+ * so the next card's answer can never show while the previous one turns back.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { dailyReps } from '../core/daily';
 import { cardKnow, applyAnswer, blankFacet, type Answer } from '../core/memory';
 import { buildRound, requeue, shuffle, type QItem } from '../core/scheduler';
-import { S, endSession, recordAnswer, sprintBest, startSession, tuning, useStore, ctx } from '../core/store';
+import { S, endSession, recordAnswer, sprintBest, startSession, todayPick, tuning, useStore, ctx } from '../core/store';
 import type { Card, DirSetting, Focus, Input, Mode, Rating, Review, Session as Sess, Speed } from '../core/types';
 import { NUMS } from '../core/types';
 import { buzz, tap } from '../core/platform';
 import { median } from '../core/analytics';
-import { Chip, Icon, ivShort, secs, toast, until, useBack, openSheet } from './shared';
+import { Chip, Emo, Icon, Keypad, ivShort, pic, secs, toast, until, useArmed, useBack, openSheet } from './shared';
 import { CardSheet } from './CardSheet';
 
 export interface RoundSpec {
@@ -27,6 +32,7 @@ export interface RoundSpec {
   to?: number;
   cards?: string[];
   mode: Mode;
+  back?: 'daily'; // where "Done" goes (default: the Learn screen)
 }
 
 export const SPRINT_MS = 60_000;
@@ -93,6 +99,7 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
   const [, setClock] = useState(0); // re-render tick for the sprint countdown
   const sprintLeft = spec.mode === 'sprint' ? Math.max(0, SPRINT_MS - (Date.now() - startedAt.current)) : 0;
   const doneRef = useRef(false);
+  const armed = useArmed(phase === 'result' ? `r${idx}` : phase);
 
   const item = queue[idx];
   const card = item ? st.cards[item.n] : undefined;
@@ -107,16 +114,11 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     startSession(spec.focus, spec.speed, spec.dir, spec.items.length, spec.mode).then((s) => { startedAt.current = Date.now(); setSess(s); });
   }, []);
 
-  // new card on screen
+  // new card on screen: start its clock (the visible state was already reset in goTo)
   useEffect(() => {
     if (!item) return;
     shownAt.current = Date.now();
     actAt.current = 0;
-    setPhase('front');
-    typedRef.current = '';
-    setTyped('');
-    setTimedOut(false);
-    setLast(null);
     busy.current = false;
   }, [idx, item?.n, item?.dir, item?.repeat]);
 
@@ -139,10 +141,23 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     if (more.length) setQueue((x) => [...x, ...more]);
   }, [idx, spec.mode, spec.focus]);
 
+  /**
+   * Move to card i. Everything the screen shows is reset in the same render as the index, so the
+   * new card is never painted flipped (or with the last verdict) for even one frame.
+   */
+  const goTo = (i: number) => {
+    setPhase('front');
+    typedRef.current = '';
+    setTyped('');
+    setTimedOut(false);
+    setLast(null);
+    setIdx(i);
+  };
+
   const advance = useCallback(() => {
     if (spec.mode !== 'round' && idx + 2 >= qRef.current.length) refill();
     if (idx + 1 >= qRef.current.length) finish(false);
-    else setIdx(idx + 1);
+    else goTo(idx + 1);
   }, [idx, finish, refill, spec.mode]);
 
   // sprint clock: one fixed deadline, independent of how fast the screen changes
@@ -193,6 +208,14 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     setPhase('back');
   };
 
+  /** Number → picture: "I don't know" shows the answer now instead of waiting for the bar. */
+  const dontKnow = async () => {
+    if (phase !== 'front' || !item) return;
+    actAt.current = Date.now();
+    tap();
+    if (await commit({ raw: 1, correct: false })) setPhase('result'); // the card flips to show the answer
+  };
+
   const rate = async (raw: Rating, correct: boolean) => {
     const review = await commit({ raw, correct });
     if (!review) return;
@@ -221,6 +244,15 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     if (v.length >= 2) submitNumber(v);
     else setPhase('typing');
   };
+  const clearTyped = () => { typedRef.current = ''; setTyped(''); if (phase === 'typing') setPhase('front'); };
+  /** Picture → number: no guessing needed (a guess would be logged as a mix-up). */
+  const giveUp = () => {
+    if (!item || (phase !== 'front' && phase !== 'typing') || busy.current) return;
+    if (!actAt.current) actAt.current = Date.now();
+    typedRef.current = '';
+    setTyped('');
+    submitNumber('');
+  };
 
   const pick = (x: string) => {
     if (phase !== 'front' || !item) return;
@@ -228,6 +260,8 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     setTyped(x);
     submitNumber(x);
   };
+
+  const next = () => { if (armed()) advance(); };
 
   // correct number answers move on by themselves
   useEffect(() => {
@@ -251,12 +285,14 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
       if (phase === 'done') return;
       if (input === 'flip') {
         if (phase === 'front' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
+        else if (phase === 'front' && e.key === '?') dontKnow();
         else if (phase === 'back' && spec.speed === 'slow' && '1234'.includes(e.key) && e.key.length === 1) rate(+e.key as Rating, e.key !== '1');
         else if (phase === 'back' && spec.speed === 'insta' && (e.key === 'y' || e.key === 'n')) rate(e.key === 'y' ? 3 : 1, e.key === 'y');
-        else if (phase === 'result' && (e.key === ' ' || e.key === 'Enter')) advance();
+        else if (phase === 'result' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); advance(); }
       } else if (/^\d$/.test(e.key) && input === 'keypad') digit(e.key);
-      else if (e.key === 'Backspace' && phase === 'typing') { typedRef.current = ''; setTyped(''); setPhase('front'); }
-      else if (phase === 'result' && (e.key === ' ' || e.key === 'Enter')) advance();
+      else if (e.key === '?') giveUp();
+      else if (e.key === 'Backspace' && phase === 'typing') clearTyped();
+      else if (phase === 'result' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); advance(); }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -273,92 +309,107 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     return ivShort(applyAnswer(facet, a, tuning()).review.ivDays);
   };
   const tag = item.isNew ? 'New card' : item.repeat ? 'Again: you missed it' : item.why.includes('recall') ? `Due · ${item.why}` : item.why.startsWith('score') ? 'Weak spot' : item.why === 'range' || item.why === 'picked' ? '' : item.why;
+  const result = phase === 'result';
+  const wrong = result && !!last && !last.review.correct;
 
   return (
-    <div class="session">
+    <div class={`session in-${input}`}>
       <div class="bar">
         <button class="x" onClick={quit} aria-label="End round">×</button>
         {spec.mode === 'round' && <><div class="prog"><b style={{ width: `${(idx / queue.length) * 100}%` }} /></div><span class="cnt">{idx + 1} / {queue.length}</span></>}
         {spec.mode === 'endless' && <><div class="prog endless"><b /></div><span class="cnt">∞ · {log.length} answered</span></>}
         {spec.mode === 'sprint' && <><div class="prog"><b style={{ width: `${(sprintLeft / SPRINT_MS) * 100}%`, transition: 'none' }} /></div><span class="cnt">{Math.ceil(sprintLeft / 1000)} s · {log.filter((r) => r.rating >= 2).length} right</span></>}
       </div>
-      {limitMs > 0 && (phase === 'front' || phase === 'result') && (
-        <div class={`timer${timedOut ? ' out' : ''}`}><b key={`${idx}-${item.repeat}`} style={{ animationDuration: `${limitMs}ms` }} /></div>
+      {limitMs > 0 && (
+        <div class={`timer${timedOut ? ' out' : phase !== 'front' ? ' still' : ''}`}><b key={`t${idx}`} style={{ animationDuration: `${limitMs}ms` }} /></div>
       )}
 
       {input === 'flip' ? (
         <>
           <div class="stage">
-            <div class={`flip${phase !== 'front' ? ' on' : ''}`} role="button" tabIndex={0} aria-label="Show the picture" onClick={flip}>
-              <div class="face front">
-                <span class="tag">{tag || 'What is the picture?'}</span>
-                <div class="big">{item.n}</div>
-                <span class="hint">{spec.speed === 'insta' ? 'Tap the moment you see it' : 'Picture it, then tap'}</span>
-              </div>
-              <div class="face back">
-                {timedOut && <p class="late">Too slow: counted as missed</p>}
-                <div class="bn">{item.n}</div>
-                <h2>{card.title}</h2>
-                <p class="scene">{card.scene}</p>
-                <CardInfo card={card} letters={set.letters} />
+            <div class="deal" key={`c${idx}`}>
+              <div class={`flip${phase !== 'front' ? ' on' : ''}`} role="button" tabIndex={0} aria-label="Show the picture" onClick={flip}>
+                <div class="face front">
+                  <span class="tag">{tag || 'What is the picture?'}</span>
+                  <div class="big">{item.n}</div>
+                  <span class="hint">{spec.speed === 'insta' ? 'Tap the moment you see it' : 'Picture it, then tap'}</span>
+                </div>
+                <div class="face back">
+                  {timedOut && <p class="late">Too slow: counted as missed</p>}
+                  <div class="bhead"><span class="bn">{item.n}</span><Emo card={card} cls="emo big" /></div>
+                  <h2>{card.title}</h2>
+                  <p class="scene">{card.scene}</p>
+                  <CardInfo card={card} letters={set.letters} />
+                </div>
               </div>
             </div>
           </div>
-          {phase === 'front' && <button class="btn solid flipbtn" onClick={flip}>Show the picture</button>}
-          {phase === 'back' && spec.speed === 'slow' && (
-            <div class="rate">
-              {(['Forgot', 'Hard', 'Good', 'Easy'] as const).map((l, i) => (
-                <button key={l} class={`r${i}`} onClick={() => rate((i + 1) as Rating, i > 0)}>{l}<small>{preview((i + 1) as Rating)}</small></button>
-              ))}
-            </div>
-          )}
-          {phase === 'back' && spec.speed === 'insta' && (
-            <div class="rate two">
-              <button class="r0" onClick={() => rate(1, false)}>Missed</button>
-              <button class="r3" onClick={() => rate(3, true)}>Got it<small>{secs(actAt.current - shownAt.current)}</small></button>
-            </div>
-          )}
-          {phase === 'result' && <button class="btn solid flipbtn" onClick={advance}>Next</button>}
+          <div class="dock">
+            {phase === 'front' && (
+              <div class="duo">
+                <button class="btn line" onClick={dontKnow}>Don't know</button>
+                <button class="btn solid" onClick={flip}>{spec.speed === 'insta' ? 'I see it' : 'Show the picture'}</button>
+              </div>
+            )}
+            {phase === 'back' && spec.speed === 'slow' && (
+              <div class="rate">
+                {(['Forgot', 'Hard', 'Good', 'Easy'] as const).map((l, i) => (
+                  <button key={l} class={`r${i}`} onClick={() => rate((i + 1) as Rating, i > 0)}>{l}<small>{preview((i + 1) as Rating)}</small></button>
+                ))}
+              </div>
+            )}
+            {phase === 'back' && spec.speed === 'insta' && (
+              <div class="rate two">
+                <button class="r0" onClick={() => rate(1, false)}>Missed</button>
+                <button class="r3" onClick={() => rate(3, true)}>Got it<small>{secs(actAt.current - shownAt.current)}</small></button>
+              </div>
+            )}
+            {result && <button class="btn solid" onClick={next}>Next</button>}
+          </div>
         </>
       ) : (
         <>
-          <div class={`qcard${phase === 'result' ? (last?.review.correct ? ' good' : ' bad') : ''}`}>
-            <span class="tag">{tag || 'Which number is it?'}</span>
-            <h2>{phase === 'result' ? card.title : maskNumber(card.title, item.n)}</h2>
-            <p class="scene">{phase === 'result' ? card.scene : maskNumber(card.scene, item.n)}</p>
-            {input === 'keypad' && phase !== 'result' && (
-              <div class="typed" aria-live="polite"><span>{typed[0] ?? '·'}</span><span>{typed[1] ?? '·'}</span></div>
-            )}
-            {phase === 'result' && last && (
-              <div class="reveal">
-                <p class="verdict">
-                  {timedOut ? `Too slow: it's ${item.n}` : last.review.correct ? `${item.n}, yes!` : `It's ${item.n}`}
-                  {last.review.correct && <small> {secs(last.review.recallMs)}</small>}
-                </p>
-                {!last.review.correct && last.picked && NUMS.includes(last.picked) && (
-                  <p class="scene">You said {last.picked}: that's {st.cards[last.picked]?.title}.</p>
-                )}
-                {!last.review.correct && <CardInfo card={card} letters={set.letters} />}
-              </div>
-            )}
+          <div class={`qcard deal${result ? (last?.review.correct ? ' good' : ' bad') : ''}`} key={`c${idx}`}>
+            <div class="qin">
+              <span class="tag">{tag || 'Which number is it?'}</span>
+              <Emo card={card} cls="emo hero" />
+              <h2>{result ? card.title : maskNumber(card.title, item.n)}</h2>
+              <p class="scene">{result ? card.scene : maskNumber(card.scene, item.n)}</p>
+              {result && last && (
+                <div class="reveal">
+                  <p class="verdict">
+                    {timedOut ? `Too slow: it's ${item.n}` : last.review.correct ? `${item.n}, yes!` : `It's ${item.n}`}
+                    {last.review.correct && <small> {secs(last.review.recallMs)}</small>}
+                  </p>
+                  {!last.review.correct && last.picked && NUMS.includes(last.picked) && (
+                    <p class="scene">You said {last.picked}: that's {pic(st.cards[last.picked])}.</p>
+                  )}
+                  {!last.review.correct && <CardInfo card={card} letters={set.letters} />}
+                </div>
+              )}
+            </div>
           </div>
-          {input === 'keypad' && phase !== 'result' && (
-            <div class="keypad">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => digit(d)}>{d}</button>)}
-              <button class="ghost" onClick={() => { typedRef.current = ''; setTyped(''); if (phase === 'typing') setPhase('front'); }} aria-label="Clear">⌫</button>
-              <button onClick={() => digit('0')}>0</button>
-              <span />
-            </div>
-          )}
-          {input === 'choice' && (
-            <div class="opts">
-              {opts.map((x) => (
-                <button key={x} disabled={phase === 'result'} onClick={() => pick(x)}
-                  class={phase === 'result' ? (x === item.n ? 'right' : x === typed ? 'wrong' : 'dim') : ''}>{x}</button>
-              ))}
-            </div>
-          )}
-          {phase === 'result' && !last?.review.correct && <button class="btn solid" onClick={advance}>Next</button>}
+          <div class="dock">
+            {input === 'keypad' && !wrong && (
+              <>
+                <div class="typed" aria-live="polite"><span>{typed[0] ?? '·'}</span><span>{typed[1] ?? '·'}</span></div>
+                <Keypad onDigit={digit} onBack={clearTyped} disabled={result}
+                  extra={{ label: <span class="dkn">?<small>Don't know</small></span>, aria: "I don't know", onPress: giveUp }} />
+              </>
+            )}
+            {input === 'choice' && (
+              <>
+                <div class="opts">
+                  {opts.map((x) => (
+                    <button key={x} disabled={result} onClick={() => pick(x)}
+                      class={result ? (x === item.n ? 'right' : x === typed ? 'wrong' : 'dim') : ''}>{x}</button>
+                  ))}
+                </div>
+                {!result && <button class="btn line" onClick={giveUp}>Don't know</button>}
+              </>
+            )}
+            {wrong && <button class="btn solid" onClick={next}>Next</button>}
+          </div>
         </>
       )}
     </div>
@@ -378,18 +429,20 @@ function Summary({ spec, log, stopped, before, sessId, onExit, onAgain }: { spec
   const adjusted = log.filter((r) => r.reason === 'easy-but-slow' || r.reason === 'good-but-very-slow').length;
   const instant = log.filter((r) => r.reason === 'easy-instant' || r.reason === 'insta-fast' || r.reason === 'fast').length;
   const nextDue = Object.values(st.facets).filter((f) => f.reps && f.due > now).sort((a, b) => a.due - b.due)[0];
-  const chips = (a: string[]) => a.map((n) => <Chip key={n} onClick={() => openSheet(<CardSheet n={n} />)}><b>{n}</b> {st.cards[n]?.title}</Chip>);
+  const chips = (a: string[]) => a.map((n) => <Chip key={n} onClick={() => openSheet(<CardSheet n={n} />)}><b>{n}</b> {pic(st.cards[n])}</Chip>);
+  const daily = spec.focus === 'daily' ? dailyReps(st.sessions, todayPick(now)) : null;
 
   const again = (focus: Focus = spec.focus) => {
     const c = ctx();
     let used = focus;
-    let items = buildRound(c, { focus, size: spec.size, from: spec.from, to: spec.to, cards: focus === 'list' ? spec.cards : undefined });
+    let items = buildRound(c, { focus, size: spec.size, from: spec.from, to: spec.to, cards: spec.cards });
     if (!items.length) { used = 'smart'; items = buildRound(c, { focus: 'smart', size: spec.size }); }
     if (!items.length) { toast('No cards to play'); return; }
     onAgain({ ...spec, focus: used, items });
   };
   const right = log.filter((r) => r.rating >= 2).length;
   const best = spec.mode === 'sprint' ? sprintBest(spec.speed, sessId) : 0;
+  const againLabel = spec.mode === 'sprint' ? 'Sprint again' : spec.mode === 'endless' ? 'Keep going' : spec.focus === 'daily' ? 'One more rep' : 'Another round';
 
   return (
     <div class="done">
@@ -401,22 +454,28 @@ function Summary({ spec, log, stopped, before, sessId, onExit, onAgain }: { spec
         </>
       ) : (
         <>
-          <span class="tag">{spec.mode === 'endless' ? `Session saved · ${log.length} answers` : stopped ? 'Round stopped: every answer is saved' : 'Round complete'}</span>
+          <span class="tag">{spec.mode === 'endless' ? `Session saved · ${log.length} answers` : stopped ? 'Round stopped: every answer is saved' : daily ? '🎯 Daily 3 rep done' : 'Round complete'}</span>
           <div class="dk">{first.length ? Math.round((ok / first.length) * 100) : 0}%</div>
           <p class="muted">{ok} of {first.length} right on the first try{ms.length ? ` · typical recall ${secs(median(ms))}` : ''}</p>
         </>
       )}
       <div class="moves">
+        {daily && !stopped && (
+          <p class="note good">
+            <Icon name="bolt" /> {daily.done >= daily.total ? `All ${daily.total} reps done today. These three are locked in.` : `${daily.done} of ${daily.total} reps done. Next rep ${until(daily.nextAt, now)}: spacing them out is what makes them stick.`}
+          </p>
+        )}
         {instant > 0 && <p class="note good"><Icon name="bolt" /> {instant} instant answer{instant > 1 ? 's' : ''}: these are moving far out.</p>}
         {adjusted > 0 && <p class="note">{adjusted} slow "Easy"/"Good" answer{adjusted > 1 ? 's were' : ' was'} counted one step lower. Easy means instant.</p>}
         {learned.length > 0 && <p class="note">{learned.length} new card{learned.length > 1 ? 's' : ''} met for the first time.</p>}
         {up.length > 0 && <><p class="lbl">Got stronger</p><div class="row">{chips(up)}</div></>}
         {missed.length > 0 && <><p class="lbl">Missed: coming back soon</p><div class="row">{chips(missed)}</div></>}
-        {nextDue && <p class="muted">Next review {until(nextDue.due, now)} ({nextDue.n}).</p>}
+        {nextDue && !daily && <p class="muted">Next review {until(nextDue.due, now)} ({nextDue.n}).</p>}
       </div>
-      <button class="btn solid" onClick={() => again()}>{spec.mode === 'sprint' ? 'Sprint again' : spec.mode === 'endless' ? 'Keep going' : 'Another round'}</button>
+      {spec.back === 'daily' && <button class="btn solid" onClick={onExit}>Back to Daily 3</button>}
+      <button class={`btn${spec.back === 'daily' ? '' : ' solid'}`} onClick={() => again()}>{againLabel}</button>
       {missed.length > 0 && spec.focus !== 'list' && <button class="btn" onClick={() => onAgain({ ...spec, mode: 'round', focus: 'list', cards: missed, items: buildRound(ctx(), { focus: 'list', size: 100, cards: missed }) })}>Drill the {missed.length} missed</button>}
-      <button class="btn" onClick={onExit}>Done</button>
+      {spec.back !== 'daily' && <button class="btn" onClick={onExit}>Done</button>}
     </div>
   );
 }

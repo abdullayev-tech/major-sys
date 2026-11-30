@@ -5,13 +5,14 @@ export type DirSetting = Dir | 'mix';
 export type Speed = 'insta' | 'slow';     // 2–3 s reflex  |  unlimited thinking
 export type Input = 'flip' | 'keypad' | 'choice';
 export type Rating = 1 | 2 | 3 | 4;       // Again | Hard | Good | Easy
-export type Focus = 'smart' | 'weak' | 'known' | 'new' | 'range' | 'confusions' | 'list';
+export type Focus = 'smart' | 'weak' | 'known' | 'new' | 'range' | 'confusions' | 'list' | 'daily' | 'dailydeck';
 export type Mode = 'round' | 'endless' | 'sprint';
 
 /** Card content: what the user edits and imports. */
 export interface Card {
   n: string;        // "00".."99"
   title: string;    // the picture, short ("Octopus")
+  emoji: string;    // one emoji that shows the picture at a glance ("🐙"), may be ''
   scene: string;    // the action ("grabbing with all eight arms")
   link: string;     // why this picture means this number
   type: string;     // Shape | Letters | Number fact | Country code | ...
@@ -113,6 +114,17 @@ export interface Drill {
   failed: string[];       // pairs typed wrong
   peeks: number;          // times the pictures were revealed while studying
   learnedOnly: boolean;
+  daily?: string;         // day of the Daily 3 whose number this was ("today's number"), else absent
+}
+
+/** The Daily 3: three cards picked for one day, learned deeply on top of normal practice. */
+export interface DailyPick {
+  day: string;            // local date "2026-11-30"
+  cards: string[];        // the three numbers
+  why: string[];          // why each was suggested ('picked by hand' when chosen)
+  pickedAt: number;
+  scoreBefore: (number | null)[]; // strength of each when picked (null = not seen yet)
+  story: string;          // the player's story linking the three pictures
 }
 
 export interface AppEvent {

@@ -4,9 +4,9 @@
 import type { Card } from './types';
 import { NUMS } from './types';
 
-export const CARD_FIELDS = ['n', 'title', 'scene', 'link', 'type', 'risk', 'watch', 'backup', 'notes'] as const;
+export const CARD_FIELDS = ['n', 'title', 'emoji', 'scene', 'link', 'type', 'risk', 'watch', 'backup', 'notes'] as const;
 export type CardField = (typeof CARD_FIELDS)[number];
-export const EDITABLE: Exclude<CardField, 'n'>[] = ['title', 'scene', 'link', 'type', 'risk', 'watch', 'backup', 'notes'];
+export const EDITABLE: Exclude<CardField, 'n'>[] = ['title', 'emoji', 'scene', 'link', 'type', 'risk', 'watch', 'backup', 'notes'];
 
 /* ---------------- CSV ---------------- */
 
@@ -56,6 +56,7 @@ export function parseCsv(text: string): string[][] {
 const ALIASES: Record<string, CardField> = {
   n: 'n', number: 'n', num: 'n', id: 'n', no: 'n', raqam: 'n', son: 'n',
   title: 'title', name: 'title', picture: 'title', image: 'title', img: 'title', word: 'title', rasm: 'title', nom: 'title',
+  emoji: 'emoji', icon: 'emoji', symbol: 'emoji', emojis: 'emoji',
   scene: 'scene', action: 'scene', description: 'scene', desc: 'scene', story: 'scene', sahna: 'scene',
   link: 'link', connection: 'link', why: 'link', reason: 'link', association: 'link', bog: 'link', boglanish: 'link',
   type: 'type', kind: 'type', category: 'type', tur: 'type',
@@ -184,6 +185,46 @@ export function applyChanges(current: Record<string, Card>, changes: Change[], n
     touched.set(c.n, card);
   }
   return [...touched.values()];
+}
+
+/* ---------------- card fixes ---------------- */
+
+const SEP = ' — ';
+/** "Billiard balls — coloured balls clacking" → title + scene. */
+export function splitPicture(text: string): { title: string; scene: string } {
+  const i = text.indexOf(SEP);
+  return i > 0 ? { title: text.slice(0, i).trim(), scene: text.slice(i + SEP.length).trim() } : { title: text.trim(), scene: '' };
+}
+
+/**
+ * Make the backup picture the main one; the old picture becomes the backup, so a second press
+ * puts it back. The link, type and emoji belonged to the old picture: going back to the original
+ * card restores them, a backup like "Tesla (T-S)" gets a letter link, anything else starts empty.
+ */
+export function swapBackup(card: Card, def?: Card): Card {
+  const next = splitPicture(card.backup);
+  const backup = card.title + (card.scene ? SEP + card.scene : '');
+  if (def && next.title === def.title) {
+    return { ...card, ...next, scene: next.scene || def.scene, backup, link: def.link, type: def.type, emoji: def.emoji, risk: def.risk, watch: def.watch };
+  }
+  const letters = /\(([A-Z]{1,2})-([A-Z]{1,2})\)/.exec(next.title);
+  return {
+    ...card, ...next, backup, emoji: '', risk: '', watch: '',
+    link: letters ? `${letters[1]}-${letters[2]} spells ${card.n}` : '',
+    type: letters ? 'Letters' : '',
+  };
+}
+
+/**
+ * One-off repairs of stored cards: fill in the emoji for pictures that are still the original
+ * one, and undo a picture swap that left "title — scene" in the title with an empty scene.
+ */
+export function repairCard(card: Card, def: Card | undefined): Card | null {
+  let c: Card | null = null;
+  if (card.title.includes(SEP) && !card.scene) c = { ...card, ...splitPicture(card.title) };
+  const cur = c || card;
+  if (cur.emoji === undefined) c = { ...cur, emoji: def && def.title === cur.title ? def.emoji : '' };
+  return c;
 }
 
 /* ---------------- full backup ---------------- */

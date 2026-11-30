@@ -2,6 +2,7 @@
  {
   "n": "00",
   "title": "Ko'zoynak",
+  "emoji": "👓",
   "scene": "round glasses, both lenses flashing",
   "link": "two round lenses look like 00",
   "type": "Shape",
@@ -13,6 +14,7 @@
  {
   "n": "01",
   "title": "Neo",
+  "emoji": "💊",
   "scene": "dodging bullets in slow motion, bending backwards",
   "link": "Neo is 'The One'",
   "type": "Number fact",
@@ -24,6 +26,7 @@
  {
   "n": "02",
   "title": "Camel",
+  "emoji": "🐫",
   "scene": "running across the desert, both humps bouncing",
   "link": "two humps",
   "type": "Number fact",
@@ -35,6 +38,7 @@
  {
   "n": "03",
   "title": "Three-headed dragon",
+  "emoji": "🐉",
   "scene": "Zmey Gorynych, three green heads breathing orange fire",
   "link": "three heads",
   "type": "Number fact",
@@ -46,6 +50,7 @@
  {
   "n": "04",
   "title": "Mr. Fantastic",
+  "emoji": "🦸",
   "scene": "stretching his arms right across the room",
   "link": "leader of the Fantastic Four",
   "type": "Number fact",
@@ -57,6 +62,7 @@
  {
   "n": "05",
   "title": "Starfish",
+  "emoji": "⭐",
   "scene": "crawling over the rocks, five arms waving",
   "link": "five arms",
   "type": "Number fact",
@@ -68,6 +74,7 @@
  {
   "n": "06",
   "title": "Honeycomb cells",
+  "emoji": "🍯",
   "scene": "honey dripping out of the six-sided cells",
   "link": "each cell has six sides",
   "type": "Number fact",
@@ -79,6 +86,7 @@
  {
   "n": "07",
   "title": "Nose",
+  "emoji": "👃",
   "scene": "a giant nose sneezing",
   "link": "a 7 looks like a nose seen from the side",
   "type": "Shape",
@@ -90,6 +98,7 @@
  {
   "n": "08",
   "title": "Octopus",
+  "emoji": "🐙",
   "scene": "grabbing with all eight arms",
   "link": "eight arms",
   "type": "Number fact",
@@ -101,6 +110,7 @@
  {
   "n": "09",
   "title": "Kurama, the Nine-Tailed Fox",
+  "emoji": "🦊",
   "scene": "giant and orange, nine tails whipping",
   "link": "nine tails",
   "type": "Number fact",
@@ -112,6 +122,7 @@
  {
   "n": "10",
   "title": "Bowling pins",
+  "emoji": "🎳",
   "scene": "a ball smashing tall white pins into the air",
   "link": "ten pins",
   "type": "Number fact",
@@ -123,6 +134,7 @@
  {
   "n": "11",
   "title": "Twin Towers",
+  "emoji": "🏢",
   "scene": "two grey towers standing side by side like 1 1",
   "link": "they look like 11",
   "type": "Shape",
@@ -134,6 +146,7 @@
  {
   "n": "12",
   "title": "Wall clock",
+  "emoji": "🕰️",
   "scene": "a big wall clock, both hands snapping together at twelve as it strikes",
   "link": "the 12 at the top of every dial",
   "type": "Number fact",
@@ -145,6 +158,7 @@
  {
   "n": "13",
   "title": "Eagle",
+  "emoji": "🦅",
   "scene": "wings spread, clutching a bundle of 13 arrows in its claws",
   "link": "the American eagle on the Great Seal holds 13 arrows",
   "type": "Number fact",
@@ -156,6 +170,7 @@
  {
   "n": "14",
   "title": "T-Rex",
+  "emoji": "🦖",
   "scene": "a huge brown T-Rex roaring and stomping",
   "link": "T-Rex spells T-X",
   "type": "Letters",
@@ -167,6 +182,7 @@
  {
   "n": "15",
   "title": "Billiard balls",
+  "emoji": "🎱",
   "scene": "coloured balls clacking apart and dropping into pockets",
   "link": "15 balls in the rack",
   "type": "Number fact",
@@ -178,6 +194,7 @@
  {
   "n": "16",
   "title": "Bug'u",
+  "emoji": "🦌",
   "scene": "a 16-point Monarch stag bellowing, antlers high",
   "link": "the Monarch stag carries 16 points",
   "type": "Number fact",
@@ -189,6 +206,7 @@
  {
   "n": "17",
   "title": "Taser",
+  "emoji": "⚡",
   "scene": "crackling with blue sparks",
   "link": "Taser sounds like T-Z (tay-zer)",
   "type": "Letters (sound)",
@@ -200,6 +218,7 @@
  {
   "n": "18",
   "title": "Energy drink 18+",
+  "emoji": "🥤",
   "scene": "the can cracking open and fizzing over",
   "link": "18 is on the can",
   "type": "Number fact",
@@ -211,6 +230,7 @@
  {
   "n": "19",
   "title": "Coronavirus wearing a crown",
+  "emoji": "🦠",
   "scene": "a spiky virus bouncing around",
   "link": "COVID-19",
   "type": "Number fact",
@@ -222,6 +242,7 @@
  {
   "n": "20",
   "title": "Nvidia graphics card",
+  "emoji": "🖥️",
   "scene": "fans spinning, glowing green",
   "link": "Nvidia spells N-V",
   "type": "Letters",
@@ -233,6 +254,7 @@
  {
   "n": "21",
   "title": "Sumalak",
+  "emoji": "🍲",
   "scene": "stirred round and round in a huge kazan",
   "link": "Navro'z is on 21 March",
   "type": "Number fact",
@@ -244,6 +266,7 @@
  {
   "n": "22",
   "title": "Two swans",
+  "emoji": "🦢",
   "scene": "gliding, then beating their wings",
   "link": "22 looks like two swans",
   "type": "Shape",
@@ -255,6 +278,7 @@
  {
   "n": "23",
   "title": "Jim Carrey",
+  "emoji": "🤪",
   "scene": "pulling a rubber face",
   "link": "he starred in The Number 23",
   "type": "Number fact",
@@ -266,6 +290,7 @@
  {
   "n": "24",
   "title": "Gold",
+  "emoji": "🥇",
   "scene": "a gleaming 24-carat gold bar thudding onto a table",
   "link": "pure gold is 24 carat",
   "type": "Number fact",
@@ -277,6 +302,7 @@
  {
   "n": "25",
   "title": "Nest One",
+  "emoji": "🏙️",
   "scene": "the glass tower of Tashkent City, lights racing up to the top",
   "link": "Nest spells N-S",
   "type": "Letters",
@@ -288,6 +314,7 @@
  {
   "n": "26",
   "title": "Birthday cake",
+  "emoji": "🎂",
   "scene": "candles being blown out",
   "link": "your special person's day",
   "type": "Personal",
@@ -299,6 +326,7 @@
  {
   "n": "27",
   "title": "Flanker",
+  "emoji": "✈️",
   "scene": "the Su-27 jet rearing up on its tail in mid-air",
   "link": "the Flanker is the Su-27",
   "type": "Number fact",
@@ -310,6 +338,7 @@
  {
   "n": "28",
   "title": "Dominoes",
+  "emoji": "🎲",
   "scene": "black tiles with white dots toppling in a long snaking line",
   "link": "a set has 28 tiles",
   "type": "Number fact",
@@ -321,6 +350,7 @@
  {
   "n": "29",
   "title": "Nokia",
+  "emoji": "📱",
   "scene": "the old grey 3310 brick bouncing off the floor without a scratch, Snake on its screen",
   "link": "N-K sounds like N-Q",
   "type": "Letters (sound)",
@@ -332,6 +362,7 @@
  {
   "n": "30",
   "title": "Egg tray",
+  "emoji": "🥚",
   "scene": "eggs sliding off the tray and cracking on the floor",
   "link": "a tray holds 30 eggs",
   "type": "Number fact",
@@ -343,6 +374,7 @@
  {
   "n": "31",
   "title": "Carved pumpkin",
+  "emoji": "🎃",
   "scene": "a grinning face lit by a candle inside",
   "link": "Halloween is 31 October",
   "type": "Number fact",
@@ -354,6 +386,7 @@
  {
   "n": "32",
   "title": "Toothless",
+  "emoji": "🦷",
   "scene": "a gummy smile, then his teeth pop out",
   "link": "teeth: 32 in an adult mouth",
   "type": "Number fact",
@@ -365,6 +398,7 @@
  {
   "n": "33",
   "title": "Eminem",
+  "emoji": "🎤",
   "scene": "rapping fast into the mic",
   "link": "his name is M&M, Marshall Mathers' initials",
   "type": "Letters (initials)",
@@ -376,6 +410,7 @@
  {
   "n": "34",
   "title": "Tank",
+  "emoji": "🪖",
   "scene": "crushing a fence under its tracks",
   "link": "its name is T-34",
   "type": "Number fact",
@@ -387,6 +422,7 @@
  {
   "n": "35",
   "title": "Coral",
+  "emoji": "🐠",
   "scene": "a red coral branch on the reef, fish darting through it",
   "link": "coral is the 35th wedding anniversary",
   "type": "Number fact",
@@ -398,6 +434,7 @@
  {
   "n": "36",
   "title": "Thermometer",
+  "emoji": "🌡️",
   "scene": "the mercury climbing and bursting out of the top",
   "link": "36.6 degrees",
   "type": "Number fact",
@@ -409,6 +446,7 @@
  {
   "n": "37",
   "title": "Meduza",
+  "emoji": "🎐",
   "scene": "a see-through jellyfish glowing and stinging",
   "link": "Meduza spells M-Z",
   "type": "Letters",
@@ -420,6 +458,7 @@
  {
   "n": "38",
   "title": "Parrot",
+  "emoji": "🦜",
   "scene": "a bright green parrot hopping along a long boa, counting out loud",
   "link": "the Soviet cartoon 38 Parrots: the boa measures 38 parrots long",
   "type": "Number fact",
@@ -431,6 +470,7 @@
  {
   "n": "39",
   "title": "Tower of Pisa",
+  "emoji": "🇮🇹",
   "scene": "leaning further while someone pushes it back",
   "link": "Italy's code is +39",
   "type": "Country code",
@@ -442,6 +482,7 @@
  {
   "n": "40",
   "title": "Qirqoyoq",
+  "emoji": "🐛",
   "scene": "a centipede scuttling on all its legs",
   "link": "qirq oyoq means forty legs",
   "type": "Number fact",
@@ -453,6 +494,7 @@
  {
   "n": "41",
   "title": "Swiss army knife",
+  "emoji": "🇨🇭",
   "scene": "red handle, blades and tools snapping open one by one",
   "link": "Switzerland's code is +41",
   "type": "Country code",
@@ -464,6 +506,7 @@
  {
   "n": "42",
   "title": "Miles Morales",
+  "emoji": "🕷️",
   "scene": "swinging on a web",
   "link": "the spider came from Earth-42",
   "type": "Number fact",
@@ -475,6 +518,7 @@
  {
   "n": "43",
   "title": "X-Men",
+  "emoji": "✖️",
   "scene": "Wolverine's claws snapping out",
   "link": "X-Men spells X-M",
   "type": "Letters",
@@ -486,6 +530,7 @@
  {
   "n": "44",
   "title": "Mole",
+  "emoji": "🦡",
   "scene": "bursting out of a molehill, showing off a mouth full of tiny teeth",
   "link": "a mole has 44 teeth",
   "type": "Number fact",
@@ -497,6 +542,7 @@
  {
   "n": "45",
   "title": "School bell",
+  "emoji": "🔔",
   "scene": "ringing wildly as pupils burst out",
   "link": "a lesson lasts 45 minutes",
   "type": "Number fact",
@@ -508,6 +554,7 @@
  {
   "n": "46",
   "title": "Rossi's yellow bike",
+  "emoji": "🏍️",
   "scene": "leaning into a bend, knee scraping the track",
   "link": "MotoGP number 46",
   "type": "Number fact",
@@ -519,6 +566,7 @@
  {
   "n": "47",
   "title": "Kalashnikov",
+  "emoji": "💥",
   "scene": "firing a burst",
   "link": "its name is AK-47",
   "type": "Number fact",
@@ -530,6 +578,7 @@
  {
   "n": "48",
   "title": "Geralt sword",
+  "emoji": "🐺",
   "scene": "white hair flying, slashing a monster with his silver sword",
   "link": "The Witcher is Polish, and Poland's code is +48",
   "type": "Country code",
@@ -541,6 +590,7 @@
  {
   "n": "49",
   "title": "Arsenal cannon",
+  "emoji": "⚽",
   "scene": "booming as it launches a football into the net",
   "link": "Arsenal went 49 games unbeaten",
   "type": "Number fact",
@@ -552,6 +602,7 @@
  {
   "n": "50",
   "title": "Tanga",
+  "emoji": "🪙",
   "scene": "a single coin spinning on the table, then clattering flat",
   "link": "a 50 coin",
   "type": "Number fact",
@@ -563,6 +614,7 @@
  {
   "n": "51",
   "title": "Alien",
+  "emoji": "👽",
   "scene": "climbing out of a crashed saucer",
   "link": "Area 51",
   "type": "Number fact",
@@ -574,6 +626,7 @@
  {
   "n": "52",
   "title": "Sonic",
+  "emoji": "🦔",
   "scene": "running so fast he leaves a blue streak",
   "link": "Sonic spells S-N",
   "type": "Letters",
@@ -585,6 +638,7 @@
  {
   "n": "53",
   "title": "Smurf",
+  "emoji": "🍄",
   "scene": "hopping along in his white hat",
   "link": "Smurf spells S-M",
   "type": "Letters",
@@ -596,6 +650,7 @@
  {
   "n": "54",
   "title": "Jenga tower",
+  "emoji": "🪵",
   "scene": "a hand pulls one block, the tall wooden tower wobbles and crashes",
   "link": "a set has 54 blocks",
   "type": "Number fact",
@@ -607,6 +662,7 @@
  {
   "n": "55",
   "title": "Sasuke",
+  "emoji": "🥷",
   "scene": "charging a crackling Chidori",
   "link": "Sasuke spells S-S",
   "type": "Letters",
@@ -618,6 +674,7 @@
  {
   "n": "56",
   "title": "Sigir",
+  "emoji": "🐄",
   "scene": "a cow kicking over the milk bucket",
   "link": "Sigir spells S-G",
   "type": "Letters",
@@ -629,6 +686,7 @@
  {
   "n": "57",
   "title": "Sputnik",
+  "emoji": "🛰️",
   "scene": "a shiny metal ball with four long antennas, circling the Earth",
   "link": "launched in 1957",
   "type": "Number fact",
@@ -640,6 +698,7 @@
  {
   "n": "58",
   "title": "SpongeBob",
+  "emoji": "🧽",
   "scene": "blowing bubbles",
   "link": "his initials are S-B",
   "type": "Letters (initials)",
@@ -651,6 +710,7 @@
  {
   "n": "59",
   "title": "Squirrel",
+  "emoji": "🐿️",
   "scene": "leaping between branches with a nut",
   "link": "Squirrel spells S-Q",
   "type": "Letters",
@@ -662,6 +722,7 @@
  {
   "n": "60",
   "title": "Diamond",
+  "emoji": "💎",
   "scene": "a round diamond flashing, light bouncing off its flat top",
   "link": "a 60/60 diamond: 60% table, 60% depth",
   "type": "Number fact",
@@ -673,6 +734,7 @@
  {
   "n": "61",
   "title": "Cosmonaut",
+  "emoji": "🚀",
   "scene": "Gagarin waving as his rocket lifts off",
   "link": "first man in space, 1961",
   "type": "Number fact",
@@ -684,6 +746,7 @@
  {
   "n": "62",
   "title": "Genie",
+  "emoji": "🧞",
   "scene": "bursting out of the lamp in blue smoke",
   "link": "Genie spells G-N",
   "type": "Letters",
@@ -695,6 +758,7 @@
  {
   "n": "63",
   "title": "Mercedes G63",
+  "emoji": "🚙",
   "scene": "the Gelik splashing through mud",
   "link": "its name is G63",
   "type": "Number fact",
@@ -706,6 +770,7 @@
  {
   "n": "64",
   "title": "Galaxy",
+  "emoji": "🌌",
   "scene": "a huge spiral of stars turning slowly",
   "link": "Galaxy spells G-X",
   "type": "Letters",
@@ -717,6 +782,7 @@
  {
   "n": "65",
   "title": "Cat",
+  "emoji": "🐱",
   "scene": "a mother cat with kittens spilling out of a basket",
   "link": "a cat carries kittens about 65 days",
   "type": "Number fact",
@@ -728,6 +794,7 @@
  {
   "n": "66",
   "title": "Google bicycle",
+  "emoji": "🚲",
   "scene": "wheels spinning in Google's colours, rider wobbling",
   "link": "Google spells G-G",
   "type": "Letters",
@@ -739,6 +806,7 @@
  {
   "n": "67",
   "title": "The 6-7 meme kid",
+  "emoji": "🤹",
   "scene": "juggling his hands and shouting 'six seven'",
   "link": "the 6-7 meme",
   "type": "Number fact",
@@ -750,6 +818,7 @@
  {
   "n": "68",
   "title": "Red London bus",
+  "emoji": "🚌",
   "scene": "a double-decker swerving round a corner",
   "link": "GB is the code for Great Britain",
   "type": "Letters",
@@ -761,6 +830,7 @@
  {
   "n": "69",
   "title": "Po",
+  "emoji": "🐼",
   "scene": "spinning the Staff of Wisdom in a kung-fu move",
   "link": "a panda, black and white like a 69 yin-yang",
   "type": "Shape",
@@ -772,6 +842,7 @@
  {
   "n": "70",
   "title": "Ostrich",
+  "emoji": "🦤",
   "scene": "sprinting flat out, legs a blur",
   "link": "top speed about 70 km/h",
   "type": "Number fact",
@@ -783,6 +854,7 @@
  {
   "n": "71",
   "title": "Nick Wilde",
+  "emoji": "👔",
   "scene": "the small Zootopia fox in a shirt and tie, smirking",
   "link": "Zootopia spells Z-T",
   "type": "Letters",
@@ -794,6 +866,7 @@
  {
   "n": "72",
   "title": "Zeno",
+  "emoji": "👑",
   "scene": "the tiny Omni-King giggling as he erases a planet",
   "link": "Zeno spells Z-N",
   "type": "Letters",
@@ -805,6 +878,7 @@
  {
   "n": "73",
   "title": "Sheldon's toy train",
+  "emoji": "🚂",
   "scene": "racing round its track",
   "link": "73 is Sheldon's favourite number",
   "type": "Number fact",
@@ -816,6 +890,7 @@
  {
   "n": "74",
   "title": "Mako shark",
+  "emoji": "🦈",
   "scene": "torpedoing through the water, jaws open",
   "link": "bursts of 74 km/h",
   "type": "Number fact",
@@ -827,6 +902,7 @@
  {
   "n": "75",
   "title": "Halley's Comet",
+  "emoji": "☄️",
   "scene": "streaking across the night sky, long glowing tail",
   "link": "it returns about every 75 years",
   "type": "Number fact",
@@ -838,6 +914,7 @@
  {
   "n": "76",
   "title": "Statue of Liberty",
+  "emoji": "🗽",
   "scene": "raising her torch high",
   "link": "1776 is written on her tablet",
   "type": "Number fact",
@@ -849,6 +926,7 @@
  {
   "n": "77",
   "title": "Pizza",
+  "emoji": "🍕",
   "scene": "a slice pulled away, cheese stretching",
   "link": "Pizza spells Z-Z",
   "type": "Letters",
@@ -860,6 +938,7 @@
  {
   "n": "78",
   "title": "Gramophone",
+  "emoji": "📯",
   "scene": "the big horn blaring as a record spins",
   "link": "old records spin at 78 rpm",
   "type": "Number fact",
@@ -871,6 +950,7 @@
  {
   "n": "79",
   "title": "Jupiter",
+  "emoji": "🪐",
   "scene": "the giant striped planet with its Great Red Spot, moons swirling round it",
   "link": "Jupiter was long counted with 79 moons",
   "type": "Number fact",
@@ -882,6 +962,7 @@
  {
   "n": "80",
   "title": "Air balloon",
+  "emoji": "🎈",
   "scene": "a striped balloon drifting over the hills, burner flaring",
   "link": "Around the World in 80 Days",
   "type": "Number fact",
@@ -893,6 +974,7 @@
  {
   "n": "81",
   "title": "Samurai",
+  "emoji": "🗡️",
   "scene": "drawing his katana in one flash, armour clanking",
   "link": "Japan's code is +81 (my reading of your link)",
   "type": "Country code",
@@ -904,6 +986,7 @@
  {
   "n": "82",
   "title": "Nike Air Force 1 Mid",
+  "emoji": "👟",
   "scene": "a white high-top stomping, laces whipping",
   "link": "the Air Force 1 came out in 1982",
   "type": "Number fact",
@@ -915,6 +998,7 @@
  {
   "n": "83",
   "title": "Hourglass vase",
+  "emoji": "⏳",
   "scene": "a vase shaped like an 8, two hands on its right side making a 3",
   "link": "its shape draws 83",
   "type": "Shape",
@@ -926,6 +1010,7 @@
  {
   "n": "84",
   "title": "Tetris",
+  "emoji": "🎮",
   "scene": "coloured shapes falling from above and clicking into rows",
   "link": "Tetris was made in 1984",
   "type": "Number fact",
@@ -937,6 +1022,7 @@
  {
   "n": "85",
   "title": "Boss Baby",
+  "emoji": "👶",
   "scene": "a baby in a suit barking orders",
   "link": "Boss spells B-S",
   "type": "Letters",
@@ -948,6 +1034,7 @@
  {
   "n": "86",
   "title": "Pixar lamp",
+  "emoji": "💡",
   "scene": "hopping across the desk and squashing the letter I",
   "link": "Luxo Jr. came out in 1986",
   "type": "Number fact",
@@ -959,6 +1046,7 @@
  {
   "n": "87",
   "title": "Winchester",
+  "emoji": "🤠",
   "scene": "a wooden lever-action rifle spun and cocked in one hand",
   "link": "the Winchester Model 1887",
   "type": "Number fact",
@@ -970,6 +1058,7 @@
  {
   "n": "88",
   "title": "Astromech",
+  "emoji": "🤖",
   "scene": "rolling and beeping",
   "link": "B-B, with an 8 in the name",
   "type": "Letters",
@@ -981,6 +1070,7 @@
  {
   "n": "89",
   "title": "Kiki's broom",
+  "emoji": "🧹",
   "scene": "flying over the rooftops, Kiki's red bow fluttering",
   "link": "Kiki's Delivery Service came out in 1989",
   "type": "Number fact",
@@ -992,6 +1082,7 @@
  {
   "n": "90",
   "title": "Boomerang",
+  "emoji": "🪃",
   "scene": "spinning out and curving back",
   "link": "bent like a right angle (my reading of your link)",
   "type": "Shape",
@@ -1003,6 +1094,7 @@
  {
   "n": "91",
   "title": "Laylak",
+  "emoji": "🦩",
   "scene": "a white stork landing on its nest",
   "link": "the stork, for Uzbekistan's independence in 1991",
   "type": "Story",
@@ -1014,6 +1106,7 @@
  {
   "n": "92",
   "title": "Barn owl",
+  "emoji": "🦉",
   "scene": "a white-faced owl swooping silently at night",
   "link": "the barn owl has 92 chromosomes",
   "type": "Number fact",
@@ -1025,6 +1118,7 @@
  {
   "n": "93",
   "title": "Qalampir",
+  "emoji": "🌶️",
   "scene": "a red chilli making someone's ears steam",
   "link": "Qalampir spells Q-M",
   "type": "Letters",
@@ -1036,6 +1130,7 @@
  {
   "n": "94",
   "title": "Simba",
+  "emoji": "🦁",
   "scene": "lifted high on Pride Rock",
   "link": "The Lion King came out in 1994",
   "type": "Number fact",
@@ -1047,6 +1142,7 @@
  {
   "n": "95",
   "title": "Lightning McQueen",
+  "emoji": "🏎️",
   "scene": "skidding round a bend",
   "link": "racing number 95",
   "type": "Number fact",
@@ -1058,6 +1154,7 @@
  {
   "n": "96",
   "title": "Qarg'a",
+  "emoji": "🐦‍⬛",
   "scene": "a black crow cawing and stealing something shiny",
   "link": "Qarg'a spells Q-G",
   "type": "Letters",
@@ -1069,6 +1166,7 @@
  {
   "n": "97",
   "title": "Tennis racket",
+  "emoji": "🎾",
   "scene": "smashing a tennis ball, strings twanging",
   "link": "Federer's racket, the Wilson Pro Staff RF97: a 97 sq in head",
   "type": "Number fact",
@@ -1080,6 +1178,7 @@
  {
   "n": "98",
   "title": "Baby Godzilla",
+  "emoji": "🦎",
   "scene": "a small grey Godzilla blasting a blue beam from its mouth",
   "link": "the 1998 Godzilla film had baby Godzillas",
   "type": "Number fact",
@@ -1091,6 +1190,7 @@
  {
   "n": "99",
   "title": "Dalmatian puppy",
+  "emoji": "🐶",
   "scene": "a spotted puppy tumbling over its paws",
   "link": "Cruella stole 99 puppies in 101 Dalmatians",
   "type": "Number fact",

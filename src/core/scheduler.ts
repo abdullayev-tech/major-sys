@@ -11,12 +11,14 @@
  * range      every card in a number range (e.g. a placement run over 00–79)
  * confusions pairs you mix up, back to back, so you learn the difference
  * list       specific cards (from an insight, or hand-picked)
+ * daily      a Daily 3 rep: the three cards both ways, each followed by a card it gets mixed up with
+ * dailydeck  today's 3 + the last two days' 3, then the cards they get mixed up with, then the most missed
  *
  * Cards you mix up are slotted next to each other (interleaving trains discrimination).
  */
 import { cardKnow, facetScore, recallNow } from './memory';
-import type { Dir, DirSetting, Facet, Focus, Settings } from './types';
-import { DAY, NUMS } from './types';
+import type { Card, Dir, DirSetting, Facet, Focus, Settings } from './types';
+import { DAY, DIRS, NUMS } from './types';
 
 export interface QItem { n: string; dir: Dir; isNew: boolean; repeat: number; why: string }
 
@@ -26,6 +28,7 @@ export interface Ctx {
   k: number;
   now: number;
   newToday: number; // cards seen for the first time today (for coach tips, never a cap)
+  cards?: Record<string, Card>; // card content, for "watch out" partners (optional so tests can leave it out)
 }
 
 const dirsOf = (d: DirSetting): Dir[] => (d === 'mix' ? ['n2i', 'i2n'] : [d]);
@@ -126,6 +129,25 @@ export function confusionPairs(facets: Record<string, Facet>): Pair[] {
   }
   return [...m.entries()].map(([k, count]) => { const [a, b] = k.split('|'); return { a, b, count }; })
     .sort((p, q) => q.count - p.count);
+}
+
+export interface Partner { n: string; count: number; from: 'mixup' | 'watch' }
+
+const numsIn = (text: string | undefined): string[] => (text || '').match(/\b\d{2}\b/g) || [];
+
+/**
+ * Cards this one gets confused with: real mix-ups first (most often first, both ways round),
+ * then the numbers its "watch out" note warns about (and cards whose note warns about it).
+ */
+export function partnersOf(n: string, c: Pick<Ctx, 'facets' | 'cards'>): Partner[] {
+  const m = new Map<string, number>();
+  for (const d of DIRS) for (const [x, k] of Object.entries(c.facets[`${n}:${d}`]?.conf || {})) if (x !== n) m.set(x, (m.get(x) || 0) + k);
+  for (const f of Object.values(c.facets)) if (f.n !== n && f.conf?.[n]) m.set(f.n, (m.get(f.n) || 0) + f.conf[n]);
+  const out: Partner[] = [...m.entries()].sort((a, b) => b[1] - a[1]).map(([x, count]) => ({ n: x, count, from: 'mixup' }));
+  const has = new Set([n, ...out.map((p) => p.n)]);
+  const warned = numsIn(c.cards?.[n]?.watch).concat(NUMS.filter((x) => x !== n && numsIn(c.cards?.[x]?.watch).includes(n)));
+  for (const x of warned) if (NUMS.includes(x) && !has.has(x)) { has.add(x); out.push({ n: x, count: 0, from: 'watch' }); }
+  return out;
 }
 
 /** Put each card's strongest confusion partner right after it (≤ 20 % extra). */
@@ -246,9 +268,63 @@ export function buildRound(c: Ctx, o: RoundOpts): QItem[] {
     case 'list':
       return shuffle((o.cards || []).filter((n) => NUMS.includes(n)).slice(0, size)
         .map((n) => ({ n, dir: pickDir(n, c, dir), isNew: !seen(n, c.facets), repeat: 0, why: 'picked' })), rnd);
+    case 'daily':
+      return dailyRep(c, o.cards || [], rnd);
+    case 'dailydeck':
+      return dailyDeck(c, o.cards || [], size, rnd);
     default:
       return [];
   }
+}
+
+export const DAILY_TAG = 'Daily 3';
+export const CONTRAST_TAG = 'Tell them apart';
+const uniqNums = (ns: string[]) => [...new Set(ns)].filter((n) => NUMS.includes(n));
+
+/**
+ * One Daily 3 rep. Number → picture for all three first, then picture → number,
+ * each followed by the card it is most often mixed up with (so the difference is trained).
+ * Ignores the direction setting: both directions are the point.
+ */
+export function dailyRep(c: Ctx, cards: string[], rnd = Math.random): QItem[] {
+  const core = uniqNums(cards);
+  const taken = new Set(core);
+  const first = shuffle(core.map<QItem>((n) => ({ n, dir: 'n2i', isNew: false, repeat: 0, why: DAILY_TAG })), rnd);
+  const second: QItem[] = [];
+  for (const n of shuffle(core.slice(), rnd)) {
+    second.push({ n, dir: 'i2n', isNew: false, repeat: 0, why: DAILY_TAG });
+    const p = partnersOf(n, c).find((x) => !taken.has(x.n) && seen(x.n, c.facets));
+    if (p) { taken.add(p.n); second.push({ n: p.n, dir: 'i2n', isNew: false, repeat: 0, why: CONTRAST_TAG }); }
+  }
+  return [...first, ...second];
+}
+
+/**
+ * The daily deck: the Daily 3 of today, yesterday and the day before (the core), then the cards
+ * the core gets mixed up with (round robin, each placed right after its card), then the most
+ * missed cards overall, up to `size`.
+ */
+export function dailyDeck(c: Ctx, coreIn: string[], size: number, rnd = Math.random): QItem[] {
+  const core = uniqNums(coreIn).slice(0, size);
+  if (!core.length) return [];
+  const taken = new Set(core);
+  const groups: QItem[][] = core.map((n) => [{ n, dir: pickDir(n, c, 'mix'), isNew: !seen(n, c.facets), repeat: 0, why: DAILY_TAG }]);
+  const lists = core.map((n) => partnersOf(n, c).filter((p) => seen(p.n, c.facets)).map((p) => p.n));
+  const room = size - core.length;
+  let added = 0;
+  while (added < room && lists.some((l) => l.length)) {
+    for (let i = 0; i < core.length && added < room; i++) {
+      let x = lists[i].shift();
+      while (x && taken.has(x)) x = lists[i].shift();
+      if (!x) continue;
+      taken.add(x);
+      groups[i].push({ n: x, dir: 'i2n', isNew: false, repeat: 0, why: CONTRAST_TAG });
+      added++;
+    }
+  }
+  const rest = practiceList(c, taken).slice(0, room - added)
+    .map<QItem[]>((w) => [{ n: w.n, dir: pickDir(w.n, c, 'mix'), isNew: false, repeat: 0, why: 'often missed' }]);
+  return spread(shuffle(groups, rnd), rest).flat(); // a card and its look-alike stay back to back
 }
 
 /** After a miss: the card comes back a few cards later, again and again until you get it. */

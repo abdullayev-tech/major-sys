@@ -1,7 +1,8 @@
 /* Small UI pieces shared by all screens: bottom sheet, toast, segmented control, chips. */
 import type { ComponentChildren, VNode } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Level } from '../core/memory';
+import type { Card } from '../core/types';
 
 /* ---------- global UI state (sheet + toast) ---------- */
 type Listener = () => void;
@@ -127,6 +128,55 @@ export function ivShort(days: number): string {
 }
 
 export const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** The card's emoji, or nothing. */
+export function Emo({ card, cls = 'emo' }: { card: Card | undefined; cls?: string }) {
+  return card?.emoji ? <span class={cls} aria-hidden="true">{card.emoji}</span> : null;
+}
+/** "🐙 Octopus" for chips and lists. */
+export const pic = (card: Card | undefined) => (card ? `${card.emoji ? card.emoji + ' ' : ''}${card.title}` : '');
+
+/**
+ * Taps act on touch-down (no wait for the finger to lift), and each key flashes so a fast
+ * thumb can feel every press. Keyboard Enter/Space still works through onClick (detail 0).
+ */
+function press(fn: () => void) {
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const el = e.currentTarget as HTMLElement;
+      el.classList.remove('hit');
+      void el.offsetWidth; // restart the flash
+      el.classList.add('hit');
+      fn();
+    },
+    onClick: (e: MouseEvent) => { if (e.detail === 0) fn(); },
+  };
+}
+
+export interface PadKey { label: ComponentChildren; aria: string; onPress: () => void; cls?: string; disabled?: boolean }
+
+/** Phone-style keypad: 1–9, then ⌫ 0 and one extra key (Don't know / Done). */
+export function Keypad({ onDigit, onBack, extra, disabled }: { onDigit: (d: string) => void; onBack: () => void; extra?: PadKey; disabled?: boolean }) {
+  return (
+    <div class={`keypad${disabled ? ' off' : ''}`}>
+      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} disabled={disabled} {...press(() => onDigit(d))}>{d}</button>)}
+      <button class="ghost" aria-label="Delete" disabled={disabled} {...press(onBack)}>⌫</button>
+      <button disabled={disabled} {...press(() => onDigit('0'))}>0</button>
+      {extra ? <button class={`ghost ${extra.cls || ''}`} aria-label={extra.aria} disabled={disabled || extra.disabled} {...press(extra.onPress)}>{extra.label}</button> : <span />}
+    </div>
+  );
+}
+
+/**
+ * A button that appears where the finger already is (after a key acts on touch-down) would get
+ * the "click" of that same tap. This keeps such buttons deaf for a moment after they appear.
+ */
+export function useArmed(key: unknown, ms = 450): () => boolean {
+  const t = useRef({ key, at: Date.now() });
+  if (t.current.key !== key) t.current = { key, at: Date.now() };
+  return () => Date.now() - t.current.at >= ms;
+}
 
 export function Icon({ name }: { name: 'learn' | 'progress' | 'cards' | 'settings' | 'bolt' | 'think' | 'back' }) {
   const p = {

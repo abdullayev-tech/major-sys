@@ -281,7 +281,7 @@ export function insights(
     const lost = new Map<string, number>();
     drills.forEach((d) => d.failed.forEach((p) => lost.set(p, (lost.get(p) || 0) + 1)));
     const worst = [...lost.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const perfect = drills.filter((d) => d.pairsOk === d.pairs).reduce((m, d) => Math.max(m, d.length), 0);
+    const perfect = drills.filter((d) => d.pairsOk === d.pairs && !d.daily).reduce((m, d) => Math.max(m, d.length), 0);
     if (worst.length) out.push({ id: 'drill-lost', tone: 'warn', title: 'Pairs that break your real numbers', body: `${worst.map(([p, c]) => `${p} (${c}×)`).join(', ')}. They pass in flashcards but fall out of a story: give them a stronger action.`, cards: worst.map(([p]) => p), action: 'list' });
     else if (perfect) out.push({ id: 'drill-best', tone: 'good', title: `Longest perfect number: ${perfect} digits`, body: `From ${drills.length} real-number drill${drills.length > 1 ? 's' : ''}. Try ${perfect + 2} next.` });
   }
