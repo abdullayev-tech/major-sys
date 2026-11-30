@@ -4,10 +4,11 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import DEFAULT_CARDS from '../data/default-cards.json';
+import UPGRADES from '../data/card-upgrades.json';
 import { dayKey } from './analytics';
 import * as db from './db';
 import { fitK } from './fsrs';
-import { repairCard, type Backup, type Change } from './io';
+import { repairCard, upgradeCard, type Backup, type Change } from './io';
 import { applyAnswer, blankFacet, replay, type Answer, type Tuning } from './memory';
 import type { Ctx } from './scheduler';
 import { dailyReps, dayOf, REP_GAPS } from './daily';
@@ -56,6 +57,9 @@ let afterChange: (() => void) | null = null;
 export const onDataChange = (fn: () => void) => { afterChange = fn; };
 const poke = () => { try { afterChange?.(); } catch { /* ignore */ } };
 
+/** Version of the built-in card list (V5 = the owner's 2026-11-30 list: letter pictures for 15 78 82 86 89). */
+export const CARDS_V = UPGRADES.version;
+
 export const defaultCards = (): Card[] => (DEFAULT_CARDS as Omit<Card, 'updatedAt'>[]).map((c) => ({ ...c, updatedAt: 0 }));
 
 function mergeSettings(x: Partial<Settings> | undefined): Settings {
@@ -81,6 +85,20 @@ export async function init(): Promise<void> {
       byN[c.n] = r || c;
     });
     if (fixed.length) await db.write([{ t: 'cards', put: fixed }]);
+    // a newer built-in list: upgrade every card that is still exactly as the old list had it
+    const storedV = meta?.cardsV ?? (cards.length ? 4 : CARDS_V);
+    const upgraded: Card[] = [];
+    const newPictures: string[] = [];
+    if (storedV < CARDS_V) {
+      for (const [n, from] of Object.entries(UPGRADES.from as Record<string, { title: string; link: string }>)) {
+        const u = byN[n] && defs[n] ? upgradeCard(byN[n], from, defs[n]) : null;
+        if (!u) continue;
+        upgraded.push(u.card);
+        byN[n] = u.card;
+        if (u.newPicture) newPictures.push(n);
+      }
+      if (upgraded.length) await db.write([{ t: 'cards', put: upgraded }]);
+    }
     const missing = Object.values(defs).filter((c) => !byN[c.n]);
     if (missing.length) { await db.write([{ t: 'cards', put: missing }]); missing.forEach((c) => { byN[c.n] = c; }); }
     S.cards = byN;
@@ -92,8 +110,14 @@ export async function init(): Promise<void> {
     S.daily = Object.fromEntries(daily.map((d) => [d.day, d]));
     S.settings = mergeSettings(settings);
     S.meta = { ...DEFAULT_META, ...(meta || {}) };
-    if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); await db.setKV('meta', S.meta); }
+    if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); S.meta.cardsV ??= CARDS_V; await db.setKV('meta', S.meta); }
     S.resets = resets || {};
+    if (storedV < CARDS_V) {
+      if (newPictures.length) await resetMemoryOf(newPictures, Date.now()); // answers stay in the log
+      S.meta.cardsV = CARDS_V;
+      await db.setKV('meta', S.meta);
+      if (upgraded.length) logEvent('cards_upgrade', { from: storedV, to: CARDS_V, cards: upgraded.map((c) => c.n), newPictures });
+    }
     rebuildFirstSeen();
     await closeAbandoned();
     S.ready = true;
@@ -331,14 +355,26 @@ export async function eraseEverything() {
   poke();
 }
 
+/** Screen preferences kept in browser storage; they travel with the backup too. */
+const PREF_KEYS = ['exportDest', 'drillLen'];
+
+/** Everything, in one file: cards, memory, every answer, rounds, drills, Daily 3, events, settings, preferences. */
 export async function fullBackup(): Promise<Backup> {
   const events = await db.getAll<AppEvent>('events');
+  const prefs: Record<string, string> = {};
+  for (const k of PREF_KEYS) { try { const v = localStorage.getItem(k); if (v !== null) prefs[k] = v; } catch { /* private mode */ } }
   return {
-    app: 'major-sys', schema: 1, exportedAt: new Date().toISOString(), settings: S.settings, meta: { ...S.meta, resets: S.resets },
+    app: 'major-sys', schema: 1, exportedAt: new Date().toISOString(), appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '', prefs,
+    settings: S.settings, meta: { ...S.meta, resets: S.resets },
     tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events, drills: S.drills, daily: Object.values(S.daily) },
   };
 }
 
+/**
+ * Replace everything on this phone with a backup from any version. Older backups simply lack the
+ * newer tables; on the way in, cards get the current fixes and built-in upgrades (init), and
+ * memory is replayed from the answers if the backup has none.
+ */
 export async function restoreBackup(b: Backup) {
   const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[]; drills?: Drill[]; daily?: DailyPick[] };
   const meta = { ...DEFAULT_META, ...((b.meta as Partial<Meta>) || {}) };
@@ -353,9 +389,10 @@ export async function restoreBackup(b: Backup) {
     { t: 'daily', clear: true, put: t.daily || [] },
     { t: 'kv', clear: true, put: [{ key: 'settings', value: mergeSettings(b.settings as Settings) }, { key: 'meta', value: meta }, { key: 'resets', value: resets }] },
   ]);
+  for (const [k, v] of Object.entries(b.prefs || {})) { if (PREF_KEYS.includes(k)) { try { localStorage.setItem(k, v); } catch { /* fine */ } } }
   await init();
   if (!t.facets?.length && t.reviews.length) await recompute();
-  logEvent('restore_backup', { exportedAt: b.exportedAt, reviews: t.reviews.length });
+  logEvent('restore_backup', { exportedAt: b.exportedAt, from: b.appVersion || '', reviews: t.reviews.length });
   poke();
 }
 

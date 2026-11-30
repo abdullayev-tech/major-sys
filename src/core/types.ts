@@ -170,6 +170,7 @@ export interface Meta {
   installedAt: number;
   lastBackupAt: number;
   schema: number;
+  cardsV?: number;        // built-in card list version this phone's cards were upgraded to (see card-upgrades.json)
 }
 
 export const DIRS: Dir[] = ['n2i', 'i2n'];

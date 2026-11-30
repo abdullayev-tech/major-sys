@@ -2,11 +2,12 @@
 import { useState } from 'preact/hooks';
 import { overview } from '../core/analytics';
 import { fluency } from '../core/memory';
-import { confusionPairs, dueList, smartPlan, unseenCount, weakRank } from '../core/scheduler';
+import { HARD_PER_ROUND, confusionPairs, dueList, hardCard, smartPlan, unseenCount, weakRank } from '../core/scheduler';
 import { ctx, saveSettings, sprintBest, useStore } from '../core/store';
 import { NUMS } from '../core/types';
 import { CardSheet } from './CardSheet';
 import { DailyStrip } from './Daily';
+import { WelcomeBack, saveEverything } from './Move';
 import type { RoundRequest } from './roundBus';
 import { Chip, Icon, Seg, closeSheet, openSheet, pic, until } from './shared';
 
@@ -33,12 +34,16 @@ export function Learn({ start, openNumbers, openDaily }: { start: (r: RoundReque
   // ---- coach: suggestions only, never a gate
   const tips: Tip[] = [];
   if (dueAll > 0) tips.push({ id: 'due', text: `${dueAll} card${dueAll > 1 ? 's are' : ' is'} fading. Reviewing them first keeps the most in your head.`, label: 'Review now', go: () => start({ focus: 'smart' }) });
-  if (c.newToday >= 25) tips.push({ id: 'many-new', text: `You met ${c.newToday} new cards today. A Weakest 30 pass now makes them stick before you add more.`, label: 'Weakest 30', go: () => start({ focus: 'weak', size: 30 }) });
+  const hard = NUMS.filter((n) => hardCard(n, st.facets));
+  if (hard.length > HARD_PER_ROUND) tips.push({ id: 'hard', text: `${hard.length} cards keep failing. Rounds take only ${HARD_PER_ROUND} of them at a time so the rest can stick; Daily 3 studies them properly.`, label: 'Daily 3', go: openDaily });
+  // advice only: new cards are never capped (the owner's log: 100 cards met in 16 hours, the last 30 missed half the time)
+  if (c.newToday >= 10) tips.push({ id: 'many-new', text: `You met ${c.newToday} new cards today. They stick better if you let them settle: a Weakest round now, more new ones later or tomorrow.`, label: 'Weakest 30', go: () => start({ focus: 'weak', size: 30 }) });
   if (pairs.length) tips.push({ id: 'pairs', text: `You mix up ${pairs[0].a} ↔ ${pairs[0].b}. A mix-up round puts them side by side.`, label: 'Mix-up round', go: () => start({ focus: 'confusions', size: 20 }) });
   const slow = NUMS.filter((n) => [st.facets[`${n}:n2i`], st.facets[`${n}:i2n`]].some((f) => f && f.latN >= 2 && (fluency(f) ?? 1) < 0.45));
   if (slow.length >= 5) tips.push({ id: 'slow', text: `${slow.length} cards are known but slow. Insta drills turn them into reflexes.`, label: 'Insta drill', go: () => start({ focus: 'list', cards: slow, speed: 'insta' }) });
   if (!st.drills.length && ov.seen >= 20) tips.push({ id: 'numbers', text: 'Try Real numbers: memorise a long number the way the system is meant to be used.', label: 'Real numbers', go: openNumbers });
-  if (!dueAll && unseen > 0 && ov.seen >= 10 && c.newToday < 25) tips.push({ id: 'new', text: `${unseen} cards still to meet. Keep the momentum.`, label: '+20 new', go: () => start({ focus: 'new', size: 20 }) });
+  if (!dueAll && unseen > 0 && ov.seen >= 10 && c.newToday < 10) tips.push({ id: 'new', text: `${unseen} cards still to meet. Keep the momentum.`, label: '+20 new', go: () => start({ focus: 'new', size: 20 }) });
+  if (st.reviews.length >= 50 && now - st.meta.lastBackupAt > 7 * 86_400_000) tips.push({ id: 'save', text: `Last full save: ${st.meta.lastBackupAt ? 'over a week ago' : 'never'}. One file keeps everything safe when you update the app.`, label: 'Save now', go: () => saveEverything('share') });
   if (!tips.length && ov.seen) tips.push({ id: 'endless', text: 'Everything is on track. Play as long as you like: Endless always serves the best next card.', label: 'Endless', go: () => start({ focus: 'smart', mode: 'endless' }) });
 
   const parts = [
@@ -48,8 +53,10 @@ export function Learn({ start, openNumbers, openDaily }: { start: (r: RoundReque
     extraOld && `${extraOld} extra practice`,
   ].filter(Boolean).join(' · ');
 
+  const fresh = !st.reviews.length && !st.sessions.length;
   return (
     <div>
+      {fresh && <WelcomeBack />}
       <div class="stack"><i /><i />
         <button class="deckbtn" onClick={() => start({ focus: 'smart' })}>
           <span class="tag">{!ov.seen ? 'Your first round' : dueAll ? 'Your next round' : 'Nothing is fading: keep going'}</span>

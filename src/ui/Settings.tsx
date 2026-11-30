@@ -1,18 +1,17 @@
 /* Settings: practice tuning, reminders, letter code, data export / import / backup, how it works. */
 import { useEffect, useState } from 'preact/hooks';
 import { usualHour } from '../core/analytics';
-import { EXPORTS, backupFile, exportFile, localTime, type ExportId } from '../core/exporter';
-import { validateBackup } from '../core/io';
+import { EXPORTS, exportFile, localTime, type ExportId } from '../core/exporter';
 import { currentPlan, notificationsAllowed, requestNotifications, syncReminders, testNotification } from '../core/notify';
-import { native, readFileInput, saveToDocuments, shareFile, copyText } from '../core/platform';
+import { native, saveToDocuments, shareFile, copyText } from '../core/platform';
 import { aiPrompt } from '../core/prompt';
-import { S, eraseEverything, logEvent, maybeRefit, recompute, resetMemoryAll, restoreBackup, saveMeta, saveSettings, useStore } from '../core/store';
+import { S, eraseEverything, logEvent, maybeRefit, recompute, resetMemoryAll, saveSettings, useStore } from '../core/store';
 import type { Reminders } from '../core/types';
 import { NUMS } from '../core/types';
 import { ImportSheet } from './ImportSheet';
+import { MoveSteps, type Dest } from './Move';
 import { Chip, Seg, Stepper, Toggle, closeSheet, openSheet, toast } from './shared';
 
-type Dest = 'share' | 'docs';
 const getDest = (): Dest => { try { return (localStorage.getItem('exportDest') as Dest) || 'share'; } catch { return 'share'; } };
 
 export function Settings() {
@@ -39,7 +38,6 @@ export function Settings() {
     }
   };
   const exp = async (id: ExportId, fmt: 'csv' | 'json') => send(await exportFile(id, fmt));
-  const backup = async () => { if (await send(await backupFile())) saveMeta({ lastBackupAt: Date.now() }); };
 
   const enableReminders = async (on: boolean) => {
     if (on && native) {
@@ -49,24 +47,6 @@ export function Settings() {
     }
     await setR({ enabled: on });
     if (native) syncReminders().catch(() => {});
-  };
-
-  const restore = async (e: Event) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    (e.target as HTMLInputElement).value = '';
-    if (!f) return;
-    let data: unknown;
-    try { data = JSON.parse(await readFileInput(f)); } catch { toast('That file is not JSON'); return; }
-    if (!validateBackup(data)) { toast('That is not a Major 00–99 full backup. To import cards, use Import cards.', 4000); return; }
-    const b = data;
-    openSheet(
-      <div>
-        <h2>Restore this backup?</h2>
-        <p class="muted">From {b.exportedAt.slice(0, 16).replace('T', ' ')}: {b.tables.reviews.length} answers, {b.tables.cards.length} cards. Everything on this phone is replaced by it.</p>
-        <button class="btn danger" onClick={async () => { closeSheet(); await restoreBackup(b); toast('Backup restored'); }}>Replace with backup</button>
-        <button class="btn" onClick={closeSheet}>Cancel</button>
-      </div>,
-    );
   };
 
   const confirm = (title: string, body: string, label: string, fn: () => Promise<unknown>) => openSheet(
@@ -148,7 +128,8 @@ export function Settings() {
         <p class="muted small">Everything stays on this phone. Last full backup: {st.meta.lastBackupAt ? localTime(st.meta.lastBackupAt).slice(0, 16) : 'never'}.</p>
         <p class="field-l">Send files to</p>
         <Seg label="Destination" value={dest} onChange={setDest} options={[['share', 'Share… (Drive, Telegram)'], ['docs', 'Documents folder']]} />
-        <button class="btn solid" onClick={backup}>Full backup (everything, JSON)</button>
+        <MoveSteps dest={dest} />
+        <p class="field-l">Single tables (for your own analysis)</p>
         <div class="exports">
           {EXPORTS.map((x) => (
             <div key={x.id} class="exp">
@@ -160,7 +141,6 @@ export function Settings() {
         </div>
         <button class="btn" onClick={() => openSheet(<ImportSheet />)}>Import / patch cards (CSV, JSON, AI)</button>
         <button class="btn" onClick={async () => toast((await copyText(aiPrompt(set.letters, NUMS.map((n) => st.cards[n])))) ? 'AI prompt copied with your cards' : 'Could not copy')}>Copy AI prompt with my cards</button>
-        <label class="btn filebtn">Restore a full backup…<input type="file" onChange={restore} /></label>
       </section>
 
       <section>
@@ -189,7 +169,7 @@ export function Settings() {
       <section>
         <h3>Start over</h3>
         <button class="btn" onClick={() => confirm('Reset memory?', 'Every card goes back to "not seen". Your answer logs stay, so you can still export and analyse them.', 'Reset memory', resetMemoryAll)}>Reset memory, keep logs</button>
-        <button class="btn danger" onClick={() => confirm('Erase everything?', 'Cards go back to the originals and every log is deleted. Make a full backup first if you might want it.', 'Erase everything', eraseEverything)}>Erase everything</button>
+        <button class="btn danger" onClick={() => confirm('Erase everything?', 'Cards go back to the originals and every log is deleted. Save everything first if you might want it.', 'Erase everything', eraseEverything)}>Erase everything</button>
         <p class="muted small">Version {__APP_VERSION__} · {S.reviews.length} answers stored</p>
       </section>
     </div>

@@ -1,0 +1,126 @@
+{
+ "version": 5,
+ "note": "Cards whose title and link still match the previous built-in version are upgraded to the current one; a changed link means a new picture, so its memory starts again.",
+ "from": {
+  "03": {
+   "title": "Three-headed dragon",
+   "link": "three heads"
+  },
+  "06": {
+   "title": "Honeycomb cells",
+   "link": "each cell has six sides"
+  },
+  "09": {
+   "title": "Kurama, the Nine-Tailed Fox",
+   "link": "nine tails"
+  },
+  "10": {
+   "title": "Bowling pins",
+   "link": "ten pins"
+  },
+  "12": {
+   "title": "Wall clock",
+   "link": "the 12 at the top of every dial"
+  },
+  "15": {
+   "title": "Billiard balls",
+   "link": "15 balls in the rack"
+  },
+  "18": {
+   "title": "Energy drink 18+",
+   "link": "18 is on the can"
+  },
+  "19": {
+   "title": "Coronavirus wearing a crown",
+   "link": "COVID-19"
+  },
+  "20": {
+   "title": "Nvidia graphics card",
+   "link": "Nvidia spells N-V"
+  },
+  "22": {
+   "title": "Two swans",
+   "link": "22 looks like two swans"
+  },
+  "31": {
+   "title": "Carved pumpkin",
+   "link": "Halloween is 31 October"
+  },
+  "41": {
+   "title": "Swiss army knife",
+   "link": "Switzerland's code is +41"
+  },
+  "46": {
+   "title": "Rossi's yellow bike",
+   "link": "MotoGP number 46"
+  },
+  "48": {
+   "title": "Geralt sword",
+   "link": "The Witcher is Polish, and Poland's code is +48"
+  },
+  "54": {
+   "title": "Jenga tower",
+   "link": "a set has 54 blocks"
+  },
+  "62": {
+   "title": "Genie",
+   "link": "Genie spells G-N"
+  },
+  "63": {
+   "title": "Mercedes G63",
+   "link": "its name is G63"
+  },
+  "66": {
+   "title": "Google bicycle",
+   "link": "Google spells G-G"
+  },
+  "67": {
+   "title": "The 6-7 meme kid",
+   "link": "the 6-7 meme"
+  },
+  "68": {
+   "title": "Red London bus",
+   "link": "GB is the code for Great Britain"
+  },
+  "69": {
+   "title": "Po",
+   "link": "a panda, black and white like a 69 yin-yang"
+  },
+  "73": {
+   "title": "Sheldon's toy train",
+   "link": "73 is Sheldon's favourite number"
+  },
+  "77": {
+   "title": "Pizza",
+   "link": "Pizza spells Z-Z"
+  },
+  "78": {
+   "title": "Gramophone",
+   "link": "old records spin at 78 rpm"
+  },
+  "82": {
+   "title": "Nike Air Force 1 Mid",
+   "link": "the Air Force 1 came out in 1982"
+  },
+  "83": {
+   "title": "Hourglass vase",
+   "link": "its shape draws 83"
+  },
+  "86": {
+   "title": "Pixar lamp",
+   "link": "Luxo Jr. came out in 1986"
+  },
+  "89": {
+   "title": "Kiki's broom",
+   "link": "Kiki's Delivery Service came out in 1989"
+  },
+  "95": {
+   "title": "Lightning McQueen",
+   "link": "racing number 95"
+  },
+  "99": {
+   "title": "Dalmatian puppy",
+   "link": "Cruella stole 99 puppies in 101 Dalmatians"
+  }
+ }
+}

@@ -15,12 +15,17 @@
  * dailydeck  today's 3 + the last two days' 3, then the cards they get mixed up with, then the most missed
  *
  * Cards you mix up are slotted next to each other (interleaving trains discrimination).
+ * A smart round takes at most 2 cards that keep failing, so they can't sink a whole round
+ * (Daily 3, Weakest and Mix-ups still serve them; nothing is ever locked).
  */
 import { cardKnow, facetScore, recallNow } from './memory';
 import type { Card, Dir, DirSetting, Facet, Focus, Settings } from './types';
 import { DAY, DIRS, NUMS } from './types';
 
-export interface QItem { n: string; dir: Dir; isNew: boolean; repeat: number; why: string }
+export interface QItem {
+  n: string; dir: Dir; isNew: boolean; repeat: number; why: string;
+  study?: boolean; // shown face up to look at again, not asked (after a second miss)
+}
 
 export interface Ctx {
   facets: Record<string, Facet>;
@@ -104,6 +109,15 @@ export function weakRank(c: Ctx): { n: string; score: number; weakness: number }
     out.push({ n, score: kn.score ?? 0, weakness: Math.round(w * 10) / 10 });
   }
   return out.sort((a, b) => b.weakness - a.weakness);
+}
+
+export const HARD_PER_ROUND = 2;
+
+/** A card that keeps failing: forgotten 3+ times after it was learned, or missed in 40 %+ of 5+ answers. */
+export function hardCard(n: string, facets: Record<string, Facet>): boolean {
+  let lapses = 0, ng = 0, reps = 0;
+  for (const d of DIRS) { const f = facets[`${n}:${d}`]; if (f?.reps) { lapses += f.lapses; ng += f.ng; reps += f.reps; } }
+  return lapses >= 3 || (ng >= 5 && ng / reps >= 0.4);
 }
 
 /** Known cards for extra practice: weakest first, anything answered in the last 15 min goes last. */
@@ -191,18 +205,31 @@ function spread<T>(a: T[], b: T[]): T[] {
 export interface RoundOpts { focus: Focus; size: number; from?: number; to?: number; cards?: string[]; exclude?: string[]; rnd?: () => number }
 
 /** What a smart round would contain, by kind (for the home screen). */
-export interface SmartPlan { due: QItem[]; other: QItem[]; fresh: QItem[]; extra: QItem[] }
+export interface SmartPlan { due: QItem[]; other: QItem[]; fresh: QItem[]; extra: QItem[]; held: string[] }
 
 export function smartPlan(c: Ctx, size: number, rnd = Math.random, exclude: Set<string> = new Set()): SmartPlan {
   const dir = c.settings.dir;
   const taken = new Set(exclude);
-  const due = dueList(c, dir).filter((d) => !taken.has(d.n)).slice(0, size)
-    .map<QItem>((d) => ({ n: d.n, dir: d.dir, isNew: false, repeat: 0, why: `${Math.round(d.r * 100)}% recall` }));
-  due.forEach((d) => taken.add(d.n));
+  // cards that keep failing: only HARD_PER_ROUND of them per round (the most forgotten first)
+  let hard = 0;
+  const held: string[] = [];
+  const fits = (n: string) => {
+    if (!hardCard(n, c.facets)) return true;
+    if (hard < HARD_PER_ROUND) { hard++; return true; }
+    if (!held.includes(n)) held.push(n);
+    return false;
+  };
+  const due: QItem[] = [];
+  for (const d of dueList(c, dir)) {
+    if (due.length >= size) break;
+    if (taken.has(d.n) || !fits(d.n)) continue;
+    taken.add(d.n);
+    due.push({ n: d.n, dir: d.dir, isNew: false, repeat: 0, why: `${Math.round(d.r * 100)}% recall` });
+  }
   const other: QItem[] = [];
   for (const u of shuffle(untestedList(c, dir), rnd)) {
     if (due.length + other.length >= size) break;
-    if (taken.has(u.n)) continue;
+    if (taken.has(u.n) || !fits(u.n)) continue;
     taken.add(u.n);
     other.push({ n: u.n, dir: u.dir, isNew: false, repeat: 0, why: 'first time this way' });
   }
@@ -211,8 +238,12 @@ export function smartPlan(c: Ctx, size: number, rnd = Math.random, exclude: Set<
   const fresh = newList(c, room > 0 ? Math.ceil(room * share) : 0, rnd, taken)
     .map<QItem>((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
   fresh.forEach((q) => taken.add(q.n));
-  let extra = practiceList(c, taken).slice(0, Math.max(0, room - fresh.length))
-    .map<QItem>((w) => ({ n: w.n, dir: pickDir(w.n, c, dir), isNew: false, repeat: 0, why: 'extra practice' }));
+  let extra: QItem[] = [];
+  for (const w of practiceList(c, taken)) {
+    if (extra.length >= room - fresh.length) break;
+    if (!fits(w.n)) continue;
+    extra.push({ n: w.n, dir: pickDir(w.n, c, dir), isNew: false, repeat: 0, why: 'extra practice' });
+  }
   // no known cards left to practise: fill with more new ones rather than a short round
   if (fresh.length + extra.length < room) {
     extra.forEach((q) => taken.add(q.n));
@@ -220,7 +251,12 @@ export function smartPlan(c: Ctx, size: number, rnd = Math.random, exclude: Set<
       .map<QItem>((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
     extra = extra.concat(more);
   }
-  return { due, other, fresh, extra };
+  // still short (almost every card keeps failing): the held-back ones fill it rather than a short round
+  while (fresh.length + extra.length < room && held.length) {
+    const n = held.shift()!;
+    extra.push({ n, dir: pickDir(n, c, dir), isNew: false, repeat: 0, why: 'extra practice' });
+  }
+  return { due, other, fresh, extra, held };
 }
 
 export function buildRound(c: Ctx, o: RoundOpts): QItem[] {
@@ -327,12 +363,22 @@ export function dailyDeck(c: Ctx, coreIn: string[], size: number, rnd = Math.ran
   return spread(shuffle(groups, rnd), rest).flat(); // a card and its look-alike stay back to back
 }
 
-/** After a miss: the card comes back a few cards later, again and again until you get it. */
+/**
+ * After a miss: the card comes back 3 cards later, again and again until you get it.
+ * Missed again? Asking blind once more rarely works (the owner's log: 28 % right on the 2nd
+ * retry, about 20 % after that), so it is first shown face up to look at, then asked 3 cards later.
+ */
 export function requeue(queue: QItem[], idx: number, item: QItem, missed: boolean): QItem[] {
-  if (!missed) return queue;
+  if (!missed || item.study) return queue;
   const q = queue.slice();
-  const at = Math.min(q.length, idx + 1 + (item.repeat === 0 ? 3 : 5));
-  q.splice(at, 0, { ...item, repeat: item.repeat + 1, isNew: false, why: 'try again' });
+  const again: QItem = { ...item, repeat: item.repeat + 1, isNew: false, why: 'try again', study: false };
+  if (item.repeat === 0) {
+    q.splice(Math.min(q.length, idx + 4), 0, again);
+    return q;
+  }
+  const look = Math.min(q.length, idx + 2);
+  q.splice(look, 0, { ...item, isNew: false, why: 'look again', study: true });
+  q.splice(Math.min(q.length, look + 4), 0, again);
   return q;
 }
 

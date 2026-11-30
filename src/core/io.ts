@@ -59,13 +59,14 @@ const ALIASES: Record<string, CardField> = {
   emoji: 'emoji', icon: 'emoji', symbol: 'emoji', emojis: 'emoji',
   scene: 'scene', action: 'scene', description: 'scene', desc: 'scene', story: 'scene', sahna: 'scene',
   link: 'link', connection: 'link', why: 'link', reason: 'link', association: 'link', bog: 'link', boglanish: 'link',
-  type: 'type', kind: 'type', category: 'type', tur: 'type',
+  type: 'type', kind: 'type', category: 'type', tur: 'type', link_type: 'type', image_type: 'type',
   risk: 'risk', confusion_risk: 'risk', xavf: 'risk',
   watch: 'watch', warning: 'watch', watch_out: 'watch', confusion: 'watch', note_confusion: 'watch',
   backup: 'backup', alt: 'backup', alternative: 'backup', backup_image: 'backup', zaxira: 'backup',
   notes: 'notes', note: 'notes', comment: 'notes', izoh: 'notes',
 };
-const keyOf = (k: string) => ALIASES[k.trim().toLowerCase().replace(/[\s\-']+/g, '_').replace(/_+$/, '')];
+/** "No.", "Watch out", "Link type", "bog'lanish" → no, watch_out, link_type, boglanish */
+const keyOf = (k: string) => ALIASES[k.trim().toLowerCase().replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')];
 
 export function normNum(v: unknown): string | null {
   if (v === null || v === undefined) return null;
@@ -101,6 +102,12 @@ function fromObject(o: Record<string, unknown>, where: string, errors: string[])
     const i = img.indexOf(' — ');
     out.title ??= img.slice(0, i);
     out.scene ??= img.slice(i + 3);
+  }
+  // spreadsheets often keep the picture and its scene in one "Image" column: "Zebra — galloping..."
+  if (out.title?.includes(' — ') && out.scene === undefined) {
+    const i = out.title.indexOf(' — ');
+    out.scene = out.title.slice(i + 3).trim();
+    out.title = out.title.slice(0, i).trim();
   }
   const n = normNum(out.n);
   if (!n) { errors.push(`${where}: missing or invalid number "${out.n ?? ''}" (use 00–99)`); return null; }
@@ -227,15 +234,45 @@ export function repairCard(card: Card, def: Card | undefined): Card | null {
   return c;
 }
 
+/**
+ * A card still exactly as an older built-in list had it (same title and link) gets the current
+ * built-in version. A different link means a different picture: its memory has to start again.
+ * Cards the player changed themselves never match, so they are left alone.
+ */
+export function upgradeCard(card: Card, from: { title: string; link: string }, to: Card): { card: Card; newPicture: boolean } | null {
+  if (card.title.trim() !== from.title || (card.link || '').trim() !== from.link) return null;
+  return { card: { ...to, notes: card.notes || to.notes, updatedAt: 0 }, newPicture: from.link !== to.link };
+}
+
 /* ---------------- full backup ---------------- */
 
 export interface Backup {
   app: 'major-sys';
   schema: number;
   exportedAt: string;
+  appVersion?: string;            // the build that wrote it (newer backups)
   settings: unknown;
   meta: unknown;
+  prefs?: Record<string, string>; // small screen preferences kept in the browser storage
   tables: Record<string, unknown[]>;
+}
+
+/** Read a full-backup file from any version: tolerant of a BOM, stray whitespace or a ```json fence. */
+export function parseBackup(text: string): { backup: Backup } | { error: string } {
+  const t = text.replace(/^\uFEFF/, '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  let data: unknown;
+  try { data = JSON.parse(t); } catch { return { error: 'That file is not a backup (not JSON).' }; }
+  if (!validateBackup(data)) {
+    return { error: Array.isArray(data) || (data as { cards?: unknown })?.cards ? 'That is a card list, not a full backup. Use Cards → Import for it.' : 'That is not a Major 00–99 backup file.' };
+  }
+  return { backup: data };
+}
+
+export interface RestoreSummary { cards: number; reviews: number; sessions: number; drills: number; daily: number; events: number; exportedAt: string; appVersion: string }
+
+export function backupSummary(b: Backup): RestoreSummary {
+  const n = (k: string) => (Array.isArray(b.tables[k]) ? b.tables[k].length : 0);
+  return { cards: n('cards'), reviews: n('reviews'), sessions: n('sessions'), drills: n('drills'), daily: n('daily'), events: n('events'), exportedAt: b.exportedAt, appVersion: b.appVersion || 'an older version' };
 }
 
 export function validateBackup(x: unknown): x is Backup {

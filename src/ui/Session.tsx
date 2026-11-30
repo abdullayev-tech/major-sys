@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { dailyReps } from '../core/daily';
 import { cardKnow, applyAnswer, blankFacet, type Answer } from '../core/memory';
 import { buildRound, requeue, shuffle, type QItem } from '../core/scheduler';
-import { S, endSession, recordAnswer, sprintBest, startSession, todayPick, tuning, useStore, ctx } from '../core/store';
+import { S, endSession, logEvent, recordAnswer, sprintBest, startSession, todayPick, tuning, useStore, ctx } from '../core/store';
 import type { Card, DirSetting, Focus, Input, Mode, Rating, Review, Session as Sess, Speed } from '../core/types';
 import { NUMS } from '../core/types';
 import { buzz, tap } from '../core/platform';
@@ -99,12 +99,12 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
   const [, setClock] = useState(0); // re-render tick for the sprint countdown
   const sprintLeft = spec.mode === 'sprint' ? Math.max(0, SPRINT_MS - (Date.now() - startedAt.current)) : 0;
   const doneRef = useRef(false);
-  const armed = useArmed(phase === 'result' ? `r${idx}` : phase);
+  const armed = useArmed(phase === 'result' ? `r${idx}` : queue[idx]?.study ? `s${idx}` : phase); // re-arms whenever a new button appears
 
   const item = queue[idx];
   const card = item ? st.cards[item.n] : undefined;
   const input: Input = !item || item.dir === 'n2i' ? 'flip' : set.i2nInput;
-  const limitMs = spec.speed === 'insta' ? (item?.dir === 'i2n' ? set.instaMs + set.readMs : set.instaMs) : 0;
+  const limitMs = spec.speed === 'insta' && !item?.study ? (item?.dir === 'i2n' ? set.instaMs + set.readMs : set.instaMs) : 0;
   // keyed to the card on screen only: a re-queued miss must not reshuffle the buttons mid-answer
   const opts = useMemo(() => (item && input === 'choice' ? choices(item.n, card) : []), [idx, item?.n, item?.dir, item?.repeat, input]);
 
@@ -263,6 +263,13 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
 
   const next = () => { if (armed()) advance(); };
 
+  /** A look-again card (after a second miss): nothing is graded, the time spent looking is logged. */
+  const looked = () => {
+    if (!item?.study || !armed()) return;
+    logEvent('look_again', { session: sess?.id, n: item.n, dir: item.dir, ms: Date.now() - shownAt.current });
+    advance();
+  };
+
   // correct number answers move on by themselves
   useEffect(() => {
     if (phase !== 'result' || !last || !last.review.correct) return;
@@ -283,6 +290,7 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
     const h = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (phase === 'done') return;
+      if (item?.study) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); looked(); } return; }
       if (input === 'flip') {
         if (phase === 'front' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
         else if (phase === 'front' && e.key === '?') dontKnow();
@@ -320,11 +328,25 @@ export function Session({ spec, onExit, onAgain }: { spec: RoundSpec; onExit: ()
         {spec.mode === 'endless' && <><div class="prog endless"><b /></div><span class="cnt">∞ · {log.length} answered</span></>}
         {spec.mode === 'sprint' && <><div class="prog"><b style={{ width: `${(sprintLeft / SPRINT_MS) * 100}%`, transition: 'none' }} /></div><span class="cnt">{Math.ceil(sprintLeft / 1000)} s · {log.filter((r) => r.rating >= 2).length} right</span></>}
       </div>
-      {limitMs > 0 && (
-        <div class={`timer${timedOut ? ' out' : phase !== 'front' ? ' still' : ''}`}><b key={`t${idx}`} style={{ animationDuration: `${limitMs}ms` }} /></div>
+      {spec.speed === 'insta' && (
+        <div class={`timer${item.study ? ' gone' : timedOut ? ' out' : phase !== 'front' ? ' still' : ''}`}><b key={`t${idx}`} style={{ animationDuration: `${limitMs || 1}ms` }} /></div>
       )}
 
-      {input === 'flip' ? (
+      {item.study ? (
+        <>
+          <div class="qcard deal look" key={`c${idx}`}>
+            <div class="qin">
+              <span class="tag">👀 Missed twice: look at it, then it's your turn</span>
+              <Emo card={card} cls="emo hero" />
+              <div class="sn">{item.n}</div>
+              <h2>{card.title}</h2>
+              <p class="scene">{card.scene}</p>
+              <div class="reveal"><CardInfo card={card} letters={set.letters} /></div>
+            </div>
+          </div>
+          <div class="dock"><button class="btn solid" onClick={looked}>Got it</button></div>
+        </>
+      ) : input === 'flip' ? (
         <>
           <div class="stage">
             <div class="deal" key={`c${idx}`}>

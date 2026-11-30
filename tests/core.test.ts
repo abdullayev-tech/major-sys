@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fitK, initD, initS, intervalFor, retrievability, step, shortS } from '../src/core/fsrs';
 import { applyAnswer, blankFacet, cardKnow, decideRating, replay, type Answer, type Tuning } from '../src/core/memory';
-import { buildRound, dueList, forecast, partnersOf, requeue, type Ctx } from '../src/core/scheduler';
-import { diffCards, normNum, parseCards, parseCsv, repairCard, swapBackup, toCsv } from '../src/core/io';
+import { buildRound, dueList, forecast, hardCard, partnersOf, requeue, type Ctx } from '../src/core/scheduler';
+import { diffCards, normNum, parseBackup, parseCards, parseCsv, repairCard, swapBackup, toCsv, upgradeCard } from '../src/core/io';
 import { dailyReps, dayOf, deckCore, suggestDaily, REP_GAPS } from '../src/core/daily';
 import { planReminders, inQuiet } from '../src/core/notify';
 import { DEFAULT_SETTINGS, defaultCards } from '../src/core/store';
@@ -174,15 +174,32 @@ describe('round building', () => {
     const r = buildRound(c, { focus: 'smart', size: 1 });
     expect(r).toEqual([expect.objectContaining({ n: '10', dir: 'i2n' })]);
   });
-  it('a miss keeps coming back until you get it', () => {
+  it('a miss keeps coming back until you get it; missed again, it is shown face up first', () => {
     const q = Array.from({ length: 10 }, (_, i) => ({ n: String(i).padStart(2, '0'), dir: 'n2i' as const, isNew: false, repeat: 0, why: '' }));
     const q2 = requeue(q, 0, q[0], true);
-    expect(q2[4].n).toBe('00');
-    expect(q2[4].repeat).toBe(1);
-    const q3 = requeue(q2, 4, q2[4], true);
-    expect(q3.length).toBe(12);
-    expect(requeue(q3, 10, { ...q3[10], repeat: 7 }, true).length).toBe(13);
-    expect(requeue(q3, 0, q3[0], false).length).toBe(12);
+    expect(q2[4]).toMatchObject({ n: '00', repeat: 1 });
+    expect(q2.some((x) => x.study)).toBe(false); // first miss: just asked again
+    const q3 = requeue(q2, 4, q2[4], true); // second miss: look at it, then asked 3 cards later
+    expect(q3.length).toBe(13);
+    expect(q3[6]).toMatchObject({ n: '00', study: true });
+    expect(q3[10]).toMatchObject({ n: '00', repeat: 2, study: false });
+    expect(requeue(q3, 6, q3[6], true).length).toBe(13); // a look-again card is never graded
+    expect(requeue(q3, 0, q3[0], false).length).toBe(13);
+  });
+  it('a round takes at most 2 cards that keep failing, unless nothing else is left', () => {
+    const facets: Record<string, Facet> = {};
+    for (let i = 0; i < 40; i++) { const n = String(i).padStart(2, '0'); facets[`${n}:n2i`] = rev(blankFacet(n, 'n2i'), 3, t0 - 9 * DAY); }
+    for (const n of ['00', '01', '02', '03', '04']) leech(facets, n, 4);
+    const c = ctxOf(facets, t0, { dir: 'n2i', newShare: 0 });
+    expect(hardCard('00', facets)).toBe(true);
+    expect(hardCard('10', facets)).toBe(false);
+    const r = buildRound(c, { focus: 'smart', size: 10, rnd: () => 0.5 });
+    expect(r.length).toBe(10);
+    expect(r.filter((q) => hardCard(q.n, facets)).length).toBe(2);
+    const only: Record<string, Facet> = {};
+    for (const n of ['00', '01', '02', '03', '04']) leech(only, n, 4);
+    for (let i = 5; i < 100; i++) { const n = String(i).padStart(2, '0'); only[`${n}:n2i`] = rev(blankFacet(n, 'n2i'), 3, t0 - DAY); only[`${n}:n2i`] = { ...only[`${n}:n2i`], ng: 9, reps: 10, lapses: 0 }; }
+    expect(buildRound(ctxOf(only, t0, { dir: 'n2i' }), { focus: 'smart', size: 10 }).length).toBe(10); // never a short round
   });
   it('forecasts due cards per day', () => {
     const f = rev(blankFacet('05', 'n2i'), 3, t0);
@@ -295,8 +312,8 @@ describe('Daily 3', () => {
     mixed(facets, '84', '78', 1);
     const p = partnersOf('78', { facets, cards: CARDS });
     expect(p.slice(0, 2)).toEqual([{ n: '82', count: 3, from: 'mixup' }, { n: '84', count: 1, from: 'mixup' }]);
-    expect(p.some((x) => x.n === '63' && x.from === 'watch')).toBe(true); // "Gramophone spells G-M (63)"
-    expect(partnersOf('63', { facets, cards: CARDS }).map((x) => x.n)).toContain('78'); // warned about from the other side
+    expect(p.some((x) => x.n === '69' && x.from === 'watch')).toBe(true); // "Black-and-white group: 69, 78, 99"
+    expect(partnersOf('81', { facets, cards: CARDS }).map((x) => x.n)).toContain('15'); // warned about from the other side (Cybertruck spells B-T)
     expect(partnersOf('01', { facets: {}, cards: CARDS })).toEqual([]);
   });
 
@@ -327,12 +344,12 @@ describe('Daily 3', () => {
   it('suggests the pictures that keep failing, never two look-alikes, and new cards for a beginner', () => {
     const facets: Record<string, Facet> = {};
     for (let i = 0; i < 30; i++) { const n = String(i).padStart(2, '0'); facets[`${n}:n2i`] = rev(rev(blankFacet(n, 'n2i'), 4, t0 - 30 * DAY, 700), 4, t0 - 10 * DAY, 700); }
-    leech(facets, '10', 5);
-    leech(facets, '15', 4); // 15's "watch out" names 10: look-alikes, so only one of them
+    leech(facets, '15', 5);
+    leech(facets, '63', 4); // 63's "watch out" names 15 (the other big car): look-alikes, so only one of them
     leech(facets, '21', 3);
     const s = suggestDaily({ ...ctxOf(facets, t0), cards: CARDS }, new Set(), () => 0.5);
-    expect(s.map((x) => x.n)).toContain('10');
-    expect(s.map((x) => x.n)).not.toContain('15');
+    expect(s.map((x) => x.n)).toContain('15');
+    expect(s.map((x) => x.n)).not.toContain('63');
     expect(s.map((x) => x.n)).toContain('21');
     expect(s[0].why).toMatch(/Forgotten/);
     const beginner = suggestDaily({ ...ctxOf({}, t0), cards: CARDS }, new Set(), () => 0.5);
@@ -371,23 +388,46 @@ describe('cards: emoji, picture swaps', () => {
     expect(new Set(e).size).toBe(100);
   });
   it('repairs a swap that glued the title and scene together, and fills emoji only for original pictures', () => {
-    const def = CARDS['15'];
-    const broken = { ...def, title: 'Billiard balls — coloured balls clacking apart and dropping into pockets', scene: '', backup: 'Tesla (T-S)' } as Card;
+    const def = CARDS['10'];
+    const broken = { ...def, title: `${def.title} — ${def.scene}`, scene: '' } as Card;
     delete (broken as Partial<Card>).emoji;
-    expect(repairCard(broken, def)).toMatchObject({ title: 'Billiard balls', scene: 'coloured balls clacking apart and dropping into pockets', emoji: '🎱' });
-    const custom = { ...def, title: 'Tesla' } as Card;
+    expect(repairCard(broken, def)).toMatchObject({ title: def.title, scene: def.scene, emoji: '🎳' });
+    const custom = { ...def, title: 'Skittles' } as Card;
     delete (custom as Partial<Card>).emoji;
     expect(repairCard(custom, def)?.emoji).toBe('');
     expect(repairCard(def, def)).toBeNull();
   });
   it('swapping to the backup and back restores the original card exactly', () => {
-    const def = CARDS['15'];
+    const def = CARDS['00'];
     const a = swapBackup(def, def);
-    expect(a).toMatchObject({ title: 'Tesla (T-S)', scene: '', link: 'T-S spells 15', type: 'Letters', emoji: '', watch: '', backup: `${def.title} — ${def.scene}` });
+    expect(a).toMatchObject({ title: 'Vivo phone (V-V)', scene: '', link: 'V-V spells 00', type: 'Letters', emoji: '', watch: '', backup: `${def.title} — ${def.scene}` });
     const b = swapBackup(a, def);
-    expect(b).toMatchObject({ title: def.title, scene: def.scene, link: def.link, type: def.type, emoji: def.emoji, watch: def.watch, backup: 'Tesla (T-S)' });
+    expect(b).toMatchObject({ title: def.title, scene: def.scene, link: def.link, type: def.type, emoji: def.emoji, watch: def.watch, backup: 'Vivo phone (V-V)' });
   });
   it('imports an emoji column', () => {
     expect(parseCards('n,title,icon\n07,Nose,👃').rows[0]).toMatchObject({ n: '07', emoji: '👃' });
+  });
+});
+
+describe('card list V5 and moving between versions', () => {
+  it("reads the owner's spreadsheet format (No., Image = picture — scene, Link type, Watch out)", () => {
+    const csv = 'No.,Image,Link,Link type,Risk,Watch out,Backup\n78,"Zebra — galloping across the savanna, stripes flashing",Zebra spells Z-B,Letters,Medium,"Black-and-white group: 69, 78, 99.",Gramophone (78 rpm)\n';
+    const r = parseCards(csv);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0]).toMatchObject({ n: '78', title: 'Zebra', scene: 'galloping across the savanna, stripes flashing', type: 'Letters', risk: 'Medium', backup: 'Gramophone (78 rpm)' });
+  });
+  it('upgrades a card only while it is still the old built-in one; a new link restarts its memory', () => {
+    const to = CARDS['78'];
+    const old = { ...to, title: 'Gramophone', link: 'old records spin at 78 rpm', emoji: '📯' };
+    expect(upgradeCard(old, { title: 'Gramophone', link: 'old records spin at 78 rpm' }, to)).toMatchObject({ card: { title: 'Zebra', emoji: '🦓' }, newPicture: true });
+    expect(upgradeCard({ ...old, title: 'My gramophone' }, { title: 'Gramophone', link: 'old records spin at 78 rpm' }, to)).toBeNull();
+    const clock = { ...CARDS['12'], title: 'Wall clock' };
+    expect(upgradeCard(clock, { title: 'Wall clock', link: CARDS['12'].link }, CARDS['12'])?.newPicture).toBe(false);
+  });
+  it('reads backup files with a BOM and explains wrong files', () => {
+    const b = { app: 'major-sys', schema: 1, exportedAt: '2026-11-30T05:01:36Z', settings: {}, meta: {}, tables: { cards: [], reviews: [] } };
+    expect('backup' in parseBackup('\uFEFF' + JSON.stringify(b))).toBe(true);
+    expect(parseBackup('[{"n":"07"}]')).toMatchObject({ error: expect.stringMatching(/card list/) });
+    expect(parseBackup('hello')).toMatchObject({ error: expect.stringMatching(/not JSON/) });
   });
 });
