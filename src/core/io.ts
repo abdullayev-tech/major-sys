@@ -215,9 +215,10 @@ export function swapBackup(card: Card, def?: Card): Card {
     return { ...card, ...next, scene: next.scene || def.scene, backup, link: def.link, type: def.type, emoji: def.emoji, risk: def.risk, watch: def.watch };
   }
   const letters = /\(([A-Z]{1,2})-([A-Z]{1,2})\)/.exec(next.title);
+  const why = /\(([^()]+)\)\s*$/.exec(next.title); // "Tetris (1984)": the bracket says why it means this number
   return {
     ...card, ...next, backup, emoji: '', risk: '', watch: '',
-    link: letters ? `${letters[1]}-${letters[2]} spells ${card.n}` : '',
+    link: letters ? `${letters[1]}-${letters[2]} spells ${card.n}` : why ? why[1].trim() : '',
     type: letters ? 'Letters' : '',
   };
 }
@@ -239,9 +240,10 @@ export function repairCard(card: Card, def: Card | undefined): Card | null {
  * built-in version. A different link means a different picture: its memory has to start again.
  * Cards the player changed themselves never match, so they are left alone.
  */
-export function upgradeCard(card: Card, from: { title: string; link: string }, to: Card): { card: Card; newPicture: boolean } | null {
+export function upgradeCard(card: Card, from: { title: string; link: string; emoji?: string }, to: Card): { card: Card; newPicture: boolean } | null {
   if (card.title.trim() !== from.title || (card.link || '').trim() !== from.link) return null;
-  return { card: { ...to, notes: card.notes || to.notes, updatedAt: 0 }, newPicture: from.link !== to.link };
+  const ownEmoji = from.emoji !== undefined && card.emoji && card.emoji !== from.emoji; // the player picked their own: keep it
+  return { card: { ...to, emoji: ownEmoji ? card.emoji : to.emoji, notes: card.notes || to.notes, updatedAt: 0 }, newPicture: from.link !== to.link };
 }
 
 /* ---------------- full backup ---------------- */

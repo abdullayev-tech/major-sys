@@ -108,7 +108,7 @@ Settings → *Your data*. Send files to the share sheet (Drive, Telegram...) or 
 
 ## Editing cards
 
-The built-in list is **V5** (the owner's list of 2026-11-30: 15 Tesla, 78 Zebra, 82 Banana, 86 Burger, 89 Baqa replace year-fact pictures). On update, and when an older backup is restored, every card still exactly as the previous built-in list had it is upgraded ([card-upgrades.json](src/data/card-upgrades.json)); a new picture starts its memory again (its answers stay in the log); cards you changed yourself are left alone.
+The built-in list is **V6** (V5, 2026-11-30: 15 Tesla, 78 Zebra, 82 Banana, 86 Burger, 89 Baqa replace year-fact pictures; V6, 2026-12-01: new emojis for 25 27 35 43 48 61 81 83 87, 84 Bahmal yostiq replaces Tetris, shorter titles for 74 92 98). On update, and when an older backup is restored, the steps in [card-upgrades.json](src/data/card-upgrades.json) run oldest first: every card still exactly as the version before had it is upgraded; a new picture starts its memory again (its answers stay in the log); cards you changed yourself are left alone, and so is an emoji you picked. A card with a new picture is not left behind the backlog: smart rounds bring in up to 2 of them each time until they have been met. A backup written like "Tetris (1984)" keeps the bracket as its link when you swap to it.
 
 
 - **By hand**: Cards → tap a card → *Edit card*. A changed picture can optionally reset that card's memory (its history stays in the log). *Use the backup picture* asks first, keeps the old picture as the backup (pressing it again switches back exactly), and gives a backup like "Tesla (T-S)" a letter link.

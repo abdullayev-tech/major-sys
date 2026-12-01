@@ -57,8 +57,10 @@ let afterChange: (() => void) | null = null;
 export const onDataChange = (fn: () => void) => { afterChange = fn; };
 const poke = () => { try { afterChange?.(); } catch { /* ignore */ } };
 
-/** Version of the built-in card list (V5 = the owner's 2026-11-30 list: letter pictures for 15 78 82 86 89). */
+/** Version of the built-in card list (V5 = the owner's 2026-11-30 list, V6 = 2026-12-01: new emojis, 84 Bahmal yostiq). */
 export const CARDS_V = UPGRADES.version;
+export type UpgradeFrom = { title: string; link: string; emoji?: string };
+export const UPGRADE_STEPS = UPGRADES.steps as unknown as { version: number; from: Record<string, UpgradeFrom> }[];
 
 export const defaultCards = (): Card[] => (DEFAULT_CARDS as Omit<Card, 'updatedAt'>[]).map((c) => ({ ...c, updatedAt: 0 }));
 
@@ -87,18 +89,20 @@ export async function init(): Promise<void> {
     if (fixed.length) await db.write([{ t: 'cards', put: fixed }]);
     // a newer built-in list: upgrade every card that is still exactly as the old list had it
     const storedV = meta?.cardsV ?? (cards.length ? 4 : CARDS_V);
-    const upgraded: Card[] = [];
-    const newPictures: string[] = [];
-    if (storedV < CARDS_V) {
-      for (const [n, from] of Object.entries(UPGRADES.from as Record<string, { title: string; link: string }>)) {
+    const upgradedN = new Set<string>();
+    const newPictures = new Set<string>();
+    for (const step of UPGRADE_STEPS) {
+      if (step.version <= storedV) continue; // one step per version, oldest first, so a phone several versions behind catches up
+      for (const [n, from] of Object.entries(step.from)) {
         const u = byN[n] && defs[n] ? upgradeCard(byN[n], from, defs[n]) : null;
         if (!u) continue;
-        upgraded.push(u.card);
+        upgradedN.add(n);
         byN[n] = u.card;
-        if (u.newPicture) newPictures.push(n);
+        if (u.newPicture) newPictures.add(n);
       }
-      if (upgraded.length) await db.write([{ t: 'cards', put: upgraded }]);
     }
+    const upgraded = [...upgradedN].map((n) => byN[n]);
+    if (upgraded.length) await db.write([{ t: 'cards', put: upgraded }]);
     const missing = Object.values(defs).filter((c) => !byN[c.n]);
     if (missing.length) { await db.write([{ t: 'cards', put: missing }]); missing.forEach((c) => { byN[c.n] = c; }); }
     S.cards = byN;
@@ -113,10 +117,10 @@ export async function init(): Promise<void> {
     if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); S.meta.cardsV ??= CARDS_V; await db.setKV('meta', S.meta); }
     S.resets = resets || {};
     if (storedV < CARDS_V) {
-      if (newPictures.length) await resetMemoryOf(newPictures, Date.now()); // answers stay in the log
+      if (newPictures.size) await resetMemoryOf([...newPictures], Date.now()); // answers stay in the log
       S.meta.cardsV = CARDS_V;
       await db.setKV('meta', S.meta);
-      if (upgraded.length) logEvent('cards_upgrade', { from: storedV, to: CARDS_V, cards: upgraded.map((c) => c.n), newPictures });
+      if (upgraded.length) logEvent('cards_upgrade', { from: storedV, to: CARDS_V, cards: upgraded.map((c) => c.n), newPictures: [...newPictures] });
     }
     rebuildFirstSeen();
     await closeAbandoned();
@@ -158,7 +162,7 @@ export function ctx(now = Date.now()): Ctx {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   const newToday = Object.values(S.firstSeen).filter((t) => t >= start.getTime()).length;
-  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday, cards: S.cards };
+  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday, cards: S.cards, resets: S.resets };
 }
 
 export async function logEvent(type: string, data: unknown = {}) {

@@ -302,7 +302,7 @@
  {
   "n": "25",
   "title": "Nest One",
-  "emoji": "🏙️",
+  "emoji": "🌆",
   "scene": "the glass tower of Tashkent City, lights racing up to the top",
   "link": "Nest spells N-S",
   "type": "Letters",
@@ -326,7 +326,7 @@
  {
   "n": "27",
   "title": "Flanker",
-  "emoji": "✈️",
+  "emoji": "🛩️",
   "scene": "the Su-27 jet rearing up on its tail in mid-air",
   "link": "the Flanker is the Su-27",
   "type": "Number fact",
@@ -422,7 +422,7 @@
  {
   "n": "35",
   "title": "Coral",
-  "emoji": "🐠",
+  "emoji": "🪸",
   "scene": "a red coral branch on the reef, fish darting through it",
   "link": "coral is the 35th wedding anniversary",
   "type": "Number fact",
@@ -518,7 +518,7 @@
  {
   "n": "43",
   "title": "X-Men",
-  "emoji": "✖️",
+  "emoji": "🦹",
   "scene": "Wolverine's claws snapping out",
   "link": "X-Men spells X-M",
   "type": "Letters",
@@ -578,7 +578,7 @@
  {
   "n": "48",
   "title": "Geralt's sword",
-  "emoji": "🐺",
+  "emoji": "🗡️",
   "scene": "white hair flying, Geralt slashes a monster with his silver sword",
   "link": "The Witcher is Polish, and Poland's code is +48",
   "type": "Country code",
@@ -734,7 +734,7 @@
  {
   "n": "61",
   "title": "Cosmonaut",
-  "emoji": "🚀",
+  "emoji": "🧑‍🚀",
   "scene": "Gagarin waving as his rocket lifts off",
   "link": "first man in space, 1961",
   "type": "Number fact",
@@ -889,7 +889,7 @@
  },
  {
   "n": "74",
-  "title": "Mako shark",
+  "title": "Shark",
   "emoji": "🦈",
   "scene": "torpedoing through the water, jaws open",
   "link": "bursts of 74 km/h",
@@ -974,7 +974,7 @@
  {
   "n": "81",
   "title": "Samurai",
-  "emoji": "🗡️",
+  "emoji": "🗾",
   "scene": "drawing his katana in one flash, armour clanking",
   "link": "Japan's code is +81 (my reading of your link)",
   "type": "Country code",
@@ -998,7 +998,7 @@
  {
   "n": "83",
   "title": "Vase",
-  "emoji": "⏳",
+  "emoji": "🏺",
   "scene": "an hourglass vase shaped like an 8, two hands on its right side making a 3",
   "link": "its shape draws 83",
   "type": "Shape",
@@ -1009,14 +1009,14 @@
  },
  {
   "n": "84",
-  "title": "Tetris",
-  "emoji": "🎮",
-  "scene": "coloured shapes falling from above and clicking into rows",
-  "link": "Tetris was made in 1984",
-  "type": "Number fact",
-  "risk": "High",
-  "watch": "Block group with 28 and 54: Tetris blocks are coloured shapes falling from above.",
-  "backup": "",
+  "title": "Bahmal yostiq",
+  "emoji": "🪶",
+  "scene": "a red velvet pillow bursting, feathers flying",
+  "link": "Bahmal spells B-H, and H counts as X",
+  "type": "Letters",
+  "risk": "Medium",
+  "watch": "Say bahmal, not yostiq. Without the H = X rule, Bahmal reads B-M (83, the vase). The feathers are only the action: the image is the red velvet pillow.",
+  "backup": "Tetris (1984)",
   "notes": ""
  },
  {
@@ -1046,7 +1046,7 @@
  {
   "n": "87",
   "title": "Winchester",
-  "emoji": "🤠",
+  "emoji": "🔫",
   "scene": "a wooden lever-action rifle spun and cocked in one hand",
   "link": "the Winchester Model 1887",
   "type": "Number fact",
@@ -1105,7 +1105,7 @@
  },
  {
   "n": "92",
-  "title": "Barn owl",
+  "title": "Owl",
   "emoji": "🦉",
   "scene": "a white-faced owl swooping silently at night",
   "link": "the barn owl has 92 chromosomes",
@@ -1177,7 +1177,7 @@
  },
  {
   "n": "98",
-  "title": "Baby Godzilla",
+  "title": "Godzilla",
   "emoji": "🦎",
   "scene": "a small grey Godzilla blasting a blue beam from its mouth",
   "link": "the 1998 Godzilla film had baby Godzillas",

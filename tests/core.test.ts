@@ -201,6 +201,18 @@ describe('round building', () => {
     for (let i = 5; i < 100; i++) { const n = String(i).padStart(2, '0'); only[`${n}:n2i`] = rev(blankFacet(n, 'n2i'), 3, t0 - DAY); only[`${n}:n2i`] = { ...only[`${n}:n2i`], ng: 9, reps: 10, lapses: 0 }; }
     expect(buildRound(ctxOf(only, t0, { dir: 'n2i' }), { focus: 'smart', size: 10 }).length).toBe(10); // never a short round
   });
+  it('a card with a new picture is not hidden behind the backlog: up to 2 per smart round', () => {
+    const facets: Record<string, Facet> = {};
+    for (let i = 0; i < 60; i++) { const n = String(i).padStart(2, '0'); facets[`${n}:n2i`] = rev(blankFacet(n, 'n2i'), 3, t0 - 30 * DAY); }
+    const resets = { '78': t0 - 3 * DAY, '82': t0 - 2 * DAY, '86': t0 - DAY, '05': t0 - DAY }; // 05 was already seen again
+    const c = { ...ctxOf(facets, t0, { dir: 'n2i', newShare: 0.5 }), resets };
+    expect(dueList(c, 'n2i').length).toBeGreaterThan(10);
+    const r = buildRound(c, { focus: 'smart', size: 10, rnd: () => 0.5 });
+    expect(r.length).toBe(10);
+    expect(r.filter((q) => q.why === 'new picture').map((q) => q.n).sort()).toEqual(['78', '82']); // oldest reset first
+    expect(r.filter((q) => q.isNew).length).toBe(2);
+    expect(buildRound({ ...c, resets: {} }, { focus: 'smart', size: 10 }).some((q) => q.isNew)).toBe(false); // otherwise the backlog comes first
+  });
   it('forecasts due cards per day', () => {
     const f = rev(blankFacet('05', 'n2i'), 3, t0);
     const fc = forecast(ctxOf({ [f.id]: f }, t0), 14);
@@ -404,6 +416,11 @@ describe('cards: emoji, picture swaps', () => {
     const b = swapBackup(a, def);
     expect(b).toMatchObject({ title: def.title, scene: def.scene, link: def.link, type: def.type, emoji: def.emoji, watch: def.watch, backup: 'Vivo phone (V-V)' });
   });
+  it('a backup like "Tetris (1984)" keeps its reason as the link', () => {
+    const a = swapBackup(CARDS['84'], CARDS['84']);
+    expect(a).toMatchObject({ title: 'Tetris (1984)', link: '1984', type: '', backup: `${CARDS['84'].title} — ${CARDS['84'].scene}` });
+    expect(swapBackup(a, CARDS['84'])).toMatchObject({ title: 'Bahmal yostiq', link: CARDS['84'].link, emoji: '🪶' });
+  });
   it('imports an emoji column', () => {
     expect(parseCards('n,title,icon\n07,Nose,👃').rows[0]).toMatchObject({ n: '07', emoji: '👃' });
   });
@@ -423,6 +440,12 @@ describe('card list V5 and moving between versions', () => {
     expect(upgradeCard({ ...old, title: 'My gramophone' }, { title: 'Gramophone', link: 'old records spin at 78 rpm' }, to)).toBeNull();
     const clock = { ...CARDS['12'], title: 'Wall clock' };
     expect(upgradeCard(clock, { title: 'Wall clock', link: CARDS['12'].link }, CARDS['12'])?.newPicture).toBe(false);
+  });
+  it('an emoji-only upgrade keeps an emoji the player chose', () => {
+    const to = CARDS['81'];
+    const from = { title: to.title, link: to.link, emoji: '🗡️' };
+    expect(upgradeCard({ ...to, emoji: '🗡️' }, from, to)).toMatchObject({ card: { emoji: '🗾' }, newPicture: false });
+    expect(upgradeCard({ ...to, emoji: '⛩️' }, from, to)?.card.emoji).toBe('⛩️');
   });
   it('reads backup files with a BOM and explains wrong files', () => {
     const b = { app: 'major-sys', schema: 1, exportedAt: '2026-11-30T05:01:36Z', settings: {}, meta: {}, tables: { cards: [], reviews: [] } };

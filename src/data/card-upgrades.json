@@ -1,126 +1,203 @@
 {
- "version": 5,
- "note": "Cards whose title and link still match the previous built-in version are upgraded to the current one; a changed link means a new picture, so its memory starts again.",
- "from": {
-  "03": {
-   "title": "Three-headed dragon",
-   "link": "three heads"
+ "version": 6,
+ "note": "Each step lists the cards that changed in that version, as the version before had them (title and link, plus emoji when only the emoji changed). A card still exactly like that is upgraded to the current built-in card; a changed link means a new picture, so its memory starts again. Cards the player changed themselves are left alone.",
+ "steps": [
+  {
+   "version": 5,
+   "note": "Owner list of 2026-11-30: letter pictures for 15 78 82 86 89.",
+   "from": {
+    "03": {
+     "title": "Three-headed dragon",
+     "link": "three heads"
+    },
+    "06": {
+     "title": "Honeycomb cells",
+     "link": "each cell has six sides"
+    },
+    "09": {
+     "title": "Kurama, the Nine-Tailed Fox",
+     "link": "nine tails"
+    },
+    "10": {
+     "title": "Bowling pins",
+     "link": "ten pins"
+    },
+    "12": {
+     "title": "Wall clock",
+     "link": "the 12 at the top of every dial"
+    },
+    "15": {
+     "title": "Billiard balls",
+     "link": "15 balls in the rack"
+    },
+    "18": {
+     "title": "Energy drink 18+",
+     "link": "18 is on the can"
+    },
+    "19": {
+     "title": "Coronavirus wearing a crown",
+     "link": "COVID-19"
+    },
+    "20": {
+     "title": "Nvidia graphics card",
+     "link": "Nvidia spells N-V"
+    },
+    "22": {
+     "title": "Two swans",
+     "link": "22 looks like two swans"
+    },
+    "31": {
+     "title": "Carved pumpkin",
+     "link": "Halloween is 31 October"
+    },
+    "41": {
+     "title": "Swiss army knife",
+     "link": "Switzerland's code is +41"
+    },
+    "46": {
+     "title": "Rossi's yellow bike",
+     "link": "MotoGP number 46"
+    },
+    "48": {
+     "title": "Geralt sword",
+     "link": "The Witcher is Polish, and Poland's code is +48"
+    },
+    "54": {
+     "title": "Jenga tower",
+     "link": "a set has 54 blocks"
+    },
+    "62": {
+     "title": "Genie",
+     "link": "Genie spells G-N"
+    },
+    "63": {
+     "title": "Mercedes G63",
+     "link": "its name is G63"
+    },
+    "66": {
+     "title": "Google bicycle",
+     "link": "Google spells G-G"
+    },
+    "67": {
+     "title": "The 6-7 meme kid",
+     "link": "the 6-7 meme"
+    },
+    "68": {
+     "title": "Red London bus",
+     "link": "GB is the code for Great Britain"
+    },
+    "69": {
+     "title": "Po",
+     "link": "a panda, black and white like a 69 yin-yang"
+    },
+    "73": {
+     "title": "Sheldon's toy train",
+     "link": "73 is Sheldon's favourite number"
+    },
+    "77": {
+     "title": "Pizza",
+     "link": "Pizza spells Z-Z"
+    },
+    "78": {
+     "title": "Gramophone",
+     "link": "old records spin at 78 rpm"
+    },
+    "82": {
+     "title": "Nike Air Force 1 Mid",
+     "link": "the Air Force 1 came out in 1982"
+    },
+    "83": {
+     "title": "Hourglass vase",
+     "link": "its shape draws 83"
+    },
+    "86": {
+     "title": "Pixar lamp",
+     "link": "Luxo Jr. came out in 1986"
+    },
+    "89": {
+     "title": "Kiki's broom",
+     "link": "Kiki's Delivery Service came out in 1989"
+    },
+    "95": {
+     "title": "Lightning McQueen",
+     "link": "racing number 95"
+    },
+    "99": {
+     "title": "Dalmatian puppy",
+     "link": "Cruella stole 99 puppies in 101 Dalmatians"
+    }
+   }
   },
-  "06": {
-   "title": "Honeycomb cells",
-   "link": "each cell has six sides"
-  },
-  "09": {
-   "title": "Kurama, the Nine-Tailed Fox",
-   "link": "nine tails"
-  },
-  "10": {
-   "title": "Bowling pins",
-   "link": "ten pins"
-  },
-  "12": {
-   "title": "Wall clock",
-   "link": "the 12 at the top of every dial"
-  },
-  "15": {
-   "title": "Billiard balls",
-   "link": "15 balls in the rack"
-  },
-  "18": {
-   "title": "Energy drink 18+",
-   "link": "18 is on the can"
-  },
-  "19": {
-   "title": "Coronavirus wearing a crown",
-   "link": "COVID-19"
-  },
-  "20": {
-   "title": "Nvidia graphics card",
-   "link": "Nvidia spells N-V"
-  },
-  "22": {
-   "title": "Two swans",
-   "link": "22 looks like two swans"
-  },
-  "31": {
-   "title": "Carved pumpkin",
-   "link": "Halloween is 31 October"
-  },
-  "41": {
-   "title": "Swiss army knife",
-   "link": "Switzerland's code is +41"
-  },
-  "46": {
-   "title": "Rossi's yellow bike",
-   "link": "MotoGP number 46"
-  },
-  "48": {
-   "title": "Geralt sword",
-   "link": "The Witcher is Polish, and Poland's code is +48"
-  },
-  "54": {
-   "title": "Jenga tower",
-   "link": "a set has 54 blocks"
-  },
-  "62": {
-   "title": "Genie",
-   "link": "Genie spells G-N"
-  },
-  "63": {
-   "title": "Mercedes G63",
-   "link": "its name is G63"
-  },
-  "66": {
-   "title": "Google bicycle",
-   "link": "Google spells G-G"
-  },
-  "67": {
-   "title": "The 6-7 meme kid",
-   "link": "the 6-7 meme"
-  },
-  "68": {
-   "title": "Red London bus",
-   "link": "GB is the code for Great Britain"
-  },
-  "69": {
-   "title": "Po",
-   "link": "a panda, black and white like a 69 yin-yang"
-  },
-  "73": {
-   "title": "Sheldon's toy train",
-   "link": "73 is Sheldon's favourite number"
-  },
-  "77": {
-   "title": "Pizza",
-   "link": "Pizza spells Z-Z"
-  },
-  "78": {
-   "title": "Gramophone",
-   "link": "old records spin at 78 rpm"
-  },
-  "82": {
-   "title": "Nike Air Force 1 Mid",
-   "link": "the Air Force 1 came out in 1982"
-  },
-  "83": {
-   "title": "Hourglass vase",
-   "link": "its shape draws 83"
-  },
-  "86": {
-   "title": "Pixar lamp",
-   "link": "Luxo Jr. came out in 1986"
-  },
-  "89": {
-   "title": "Kiki's broom",
-   "link": "Kiki's Delivery Service came out in 1989"
-  },
-  "95": {
-   "title": "Lightning McQueen",
-   "link": "racing number 95"
-  },
-  "99": {
-   "title": "Dalmatian puppy",
-   "link": "Cruella stole 99 puppies in 101 Dalmatians"
+  {
+   "version": 6,
+   "note": "Owner updates of 2026-12-01: new emojis, 84 Bahmal yostiq (letters) instead of Tetris, shorter titles for 74 92 98.",
+   "from": {
+    "25": {
+     "title": "Nest One",
+     "link": "Nest spells N-S",
+     "emoji": "🏙️"
+    },
+    "27": {
+     "title": "Flanker",
+     "link": "the Flanker is the Su-27",
+     "emoji": "✈️"
+    },
+    "35": {
+     "title": "Coral",
+     "link": "coral is the 35th wedding anniversary",
+     "emoji": "🐠"
+    },
+    "43": {
+     "title": "X-Men",
+     "link": "X-Men spells X-M",
+     "emoji": "✖️"
+    },
+    "48": {
+     "title": "Geralt's sword",
+     "link": "The Witcher is Polish, and Poland's code is +48",
+     "emoji": "🐺"
+    },
+    "61": {
+     "title": "Cosmonaut",
+     "link": "first man in space, 1961",
+     "emoji": "🚀"
+    },
+    "74": {
+     "title": "Mako shark",
+     "link": "bursts of 74 km/h",
+     "emoji": "🦈"
+    },
+    "81": {
+     "title": "Samurai",
+     "link": "Japan's code is +81 (my reading of your link)",
+     "emoji": "🗡️"
+    },
+    "83": {
+     "title": "Vase",
+     "link": "its shape draws 83",
+     "emoji": "⏳"
+    },
+    "84": {
+     "title": "Tetris",
+     "link": "Tetris was made in 1984",
+     "emoji": "🎮"
+    },
+    "87": {
+     "title": "Winchester",
+     "link": "the Winchester Model 1887",
+     "emoji": "🤠"
+    },
+    "92": {
+     "title": "Barn owl",
+     "link": "the barn owl has 92 chromosomes",
+     "emoji": "🦉"
+    },
+    "98": {
+     "title": "Baby Godzilla",
+     "link": "the 1998 Godzilla film had baby Godzillas",
+     "emoji": "🦎"
+    }
+   }
   }
- }
+ ]
 }

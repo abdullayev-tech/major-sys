@@ -34,7 +34,13 @@ export interface Ctx {
   now: number;
   newToday: number; // cards seen for the first time today (for coach tips, never a cap)
   cards?: Record<string, Card>; // card content, for "watch out" partners (optional so tests can leave it out)
+  resets?: Record<string, number>; // n → when its memory was reset (a new picture)
 }
+
+/** A new picture (memory reset) not met yet: smart rounds bring up to this many in ahead of the backlog. */
+export const REPIC_PER_ROUND = 2;
+const newPicturesWaiting = (c: Ctx, taken: Set<string>) =>
+  NUMS.filter((n) => c.resets?.[n] && !seen(n, c.facets) && !taken.has(n)).sort((a, b) => c.resets![a] - c.resets![b]);
 
 const dirsOf = (d: DirSetting): Dir[] => (d === 'mix' ? ['n2i', 'i2n'] : [d]);
 export const seen = (n: string, f: Record<string, Facet>) => !!(f[`${n}:n2i`]?.reps || f[`${n}:i2n`]?.reps);
@@ -219,24 +225,29 @@ export function smartPlan(c: Ctx, size: number, rnd = Math.random, exclude: Set<
     if (!held.includes(n)) held.push(n);
     return false;
   };
+  // a card whose picture changed is waiting to be learned again: don't let the backlog hide it for days
+  const repic = newPicturesWaiting(c, taken).slice(0, Math.min(REPIC_PER_ROUND, Math.max(0, size - 1)));
+  repic.forEach((n) => taken.add(n));
+  const cap = size - repic.length;
   const due: QItem[] = [];
   for (const d of dueList(c, dir)) {
-    if (due.length >= size) break;
+    if (due.length >= cap) break;
     if (taken.has(d.n) || !fits(d.n)) continue;
     taken.add(d.n);
     due.push({ n: d.n, dir: d.dir, isNew: false, repeat: 0, why: `${Math.round(d.r * 100)}% recall` });
   }
   const other: QItem[] = [];
   for (const u of shuffle(untestedList(c, dir), rnd)) {
-    if (due.length + other.length >= size) break;
+    if (due.length + other.length >= cap) break;
     if (taken.has(u.n) || !fits(u.n)) continue;
     taken.add(u.n);
     other.push({ n: u.n, dir: u.dir, isNew: false, repeat: 0, why: 'first time this way' });
   }
   const room = size - due.length - other.length;
   const share = Math.min(1, Math.max(0, c.settings.newShare));
-  const fresh = newList(c, room > 0 ? Math.ceil(room * share) : 0, rnd, taken)
-    .map<QItem>((n) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: 'new' }));
+  const rest = room - repic.length;
+  const fresh = repic.concat(newList(c, rest > 0 ? Math.ceil(rest * share) : 0, rnd, taken))
+    .map<QItem>((n, i) => ({ n, dir: dir === 'i2n' ? 'i2n' : 'n2i', isNew: true, repeat: 0, why: i < repic.length ? 'new picture' : 'new' }));
   fresh.forEach((q) => taken.add(q.n));
   let extra: QItem[] = [];
   for (const w of practiceList(c, taken)) {
