@@ -4,17 +4,20 @@ import { dailyReps } from './daily';
 import * as db from './db';
 import { toCsv } from './io';
 import { cardKnow, fluency, recallNow, typicalMs } from './memory';
+import { GROUP, ROW, cellTimes, digitsPerMin, groupTimes, stopName } from './numbers';
 import { S, fullBackup } from './store';
 import type { AppEvent, Facet } from './types';
 import { NUMS } from './types';
 
-export type ExportId = 'card_stats' | 'reviews' | 'sessions' | 'drills' | 'daily' | 'facets' | 'cards' | 'events';
+export type ExportId = 'card_stats' | 'reviews' | 'sessions' | 'drills' | 'sheets' | 'sheet_pairs' | 'daily' | 'facets' | 'cards' | 'events';
 
 export const EXPORTS: { id: ExportId; label: string; desc: string }[] = [
   { id: 'card_stats', label: 'Card summary', desc: 'One row per number: strength, speed, recall chance now, lapses, mix-ups, diagnosis' },
   { id: 'reviews', label: 'Every answer', desc: 'Each card shown: time to recall, time to rate, button pressed, rating used, model before / after' },
   { id: 'sessions', label: 'Rounds', desc: 'Start, end, focus, mode (round / endless / sprint), speed, how far you got' },
   { id: 'drills', label: 'Real-number drills', desc: 'Number shown, what you typed, study and recall time, pairs lost' },
+  { id: 'sheets', label: 'Number sheets', desc: 'Each Speed Numbers sheet: size, time, digits per minute, points per row, wrong pairs, and the raw logs of every finger move and key' },
+  { id: 'sheet_pairs', label: 'Sheet pairs', desc: 'One row per pair per sheet: time on its stop while memorising, what you wrote, right or wrong, time to write it' },
   { id: 'daily', label: 'Daily 3', desc: 'One row per day: the 3 cards, why they were picked, your story, reps done, strength then and now' },
   { id: 'facets', label: 'Memory state', desc: 'Raw model state per number and direction' },
   { id: 'cards', label: 'Cards', desc: 'Picture, scene, link... (re-importable)' },
@@ -61,6 +64,39 @@ export async function tableRows(id: ExportId): Promise<Record<string, unknown>[]
       return S.sessions.map((s) => ({ start: localTime(s.startedAt), end: localTime(s.endedAt), minutes: s.endedAt ? Math.round((s.endedAt - s.startedAt) / 6000) / 10 : '', ...s }));
     case 'drills':
       return S.drills.map((d) => ({ time: localTime(d.ts), ...d, failed: d.failed.join(' ') }));
+    case 'sheets':
+      return S.sheets.map((r) => ({
+        id: r.id, start: localTime(r.startedAt), rows: r.rows, digits_on_sheet: r.digits.length, limit_min: r.limitMs / 60_000,
+        memorise_s: Math.round(r.memMs / 100) / 10, time_up: r.timeUp, reached: r.reached, digits_per_min: digitsPerMin(r),
+        write_s: Math.round(r.recallMs / 100) / 10, written: r.written, right: r.right, score: r.score,
+        row_points: r.rowPts.join(' '), row_errors: r.rowErr.join(' '), wrong_pairs: r.wrong.join(' '),
+        stops_shown: r.stops, abandoned: r.abandoned, finger_moves: Math.max(0, r.memLog.length - 2), keys: r.recallLog.length,
+        digits: r.digits, answer: r.answer,
+        finger_log: r.memLog.map(([t, g]) => `${t}:${g}`).join(' '),
+        key_log: r.recallLog.map(([t, c, k]) => `${t}:${c}:${k}`).join(' '),
+      }));
+    case 'sheet_pairs': {
+      const out: Record<string, unknown>[] = [];
+      for (const r of S.sheets) {
+        const groups = r.digits.length / GROUP;
+        const gt = groupTimes(r.memLog, groups);
+        const ct = cellTimes(r.recallLog, r.digits.length);
+        for (let i = 0; i < r.digits.length; i += 2) {
+          const g = Math.floor(i / GROUP);
+          const pair = r.digits.slice(i, i + 2);
+          const got = r.answer.slice(i, i + 2);
+          const wrote = got !== '__';
+          out.push({
+            sheet: r.id, start: localTime(r.startedAt), pos: i / 2 + 1, row: Math.floor(i / ROW) + 1, stop: g + 1, stop_name: r.stops ? stopName(r.journey, g) : '',
+            pair, picture: S.cards[pair]?.title || '', reached: i < r.reached,
+            stop_first_ms: gt.first[g] || '', stop_total_ms: gt.total[g] || '', stop_visits: gt.visits[g], last_stop: g === gt.last,
+            wrote: got.replace(/_/g, '·'), right: wrote ? got === pair : '', write_ms: wrote && ct[i] && ct[i + 1] ? ct[i] + ct[i + 1] : '',
+            abandoned: r.abandoned,
+          });
+        }
+      }
+      return out;
+    }
     case 'daily':
       return Object.values(S.daily).sort((a, b) => a.day.localeCompare(b.day)).map((d) => {
         const reps = dailyReps(S.sessions, d);

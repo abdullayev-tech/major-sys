@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { streaks } from '../core/analytics';
 import { buildRound, dueList } from '../core/scheduler';
-import { S, ctx, useStore } from '../core/store';
+import { S, ctx, logEvent, useStore } from '../core/store';
 import { Cards } from './Cards';
 import { Daily } from './Daily';
 import { Learn } from './Learn';
 import { NumberDrill, type DrillPreset } from './NumberDrill';
+import { NumbersTab, SheetSession } from './Numbers';
 import { Progress } from './Progress';
 import { Session, type RoundSpec } from './Session';
 import { Settings } from './Settings';
 import { onDailyRequest, onRoundRequest, type RoundRequest } from './roundBus';
 import { Icon, Sheet, Toast, closeSheet, toast, useBack } from './shared';
 
-type Tab = 'learn' | 'progress' | 'cards' | 'settings';
-const TABS: [Tab, string, 'learn' | 'progress' | 'cards' | 'settings'][] = [
-  ['learn', 'Learn', 'learn'], ['progress', 'Progress', 'progress'], ['cards', 'Cards', 'cards'], ['settings', 'Settings', 'settings'],
-];
+type Tab = 'learn' | 'numbers' | 'progress' | 'cards' | 'settings';
+const TABS: [Tab, string][] = [['learn', 'Learn'], ['numbers', 'Numbers'], ['progress', 'Progress'], ['cards', 'Cards'], ['settings', 'Settings']];
 const EMPTY: Record<string, string> = {
   smart: 'No cards to play',
   weak: 'Play a round first: the weakest list fills as you answer',
@@ -35,6 +34,7 @@ export function App() {
   const [roundKey, setRoundKey] = useState(0);
   const [numbers, setNumbers] = useState<false | true | DrillPreset>(false);
   const [daily, setDaily] = useState(false);
+  const [sheet, setSheet] = useState(0); // >0: a Speed Numbers sheet is running (the number is its key)
 
   const start = useCallback((r: RoundRequest) => {
     const set = S.settings;
@@ -47,26 +47,31 @@ export function App() {
     if (!items.length) { toast(EMPTY[r.focus] || 'Nothing to play'); return; }
     closeSheet();
     setNumbers(false);
+    setSheet(0);
     if (r.back !== 'daily') setDaily(false);
     setRound({ focus, items, speed: r.speed ?? set.speed, dir: set.dir, label: focus, size, from: r.from, to: r.to, cards: r.cards, mode, back: r.back });
     setRoundKey((k) => k + 1);
     window.scrollTo(0, 0);
   }, []);
-  const openDaily = useCallback(() => { closeSheet(); setRound(null); setNumbers(false); setDaily(true); window.scrollTo(0, 0); }, []);
+  const openDaily = useCallback(() => { closeSheet(); setRound(null); setNumbers(false); setSheet(0); setDaily(true); window.scrollTo(0, 0); }, []);
+  const playSheet = useCallback(() => { closeSheet(); setSheet((k) => k + 1); window.scrollTo(0, 0); }, []);
   useEffect(() => onRoundRequest(start), [start]);
   useEffect(() => onDailyRequest(openDaily), [openDaily]);
-  useBack(useCallback(() => { if (tab !== 'learn') { setTab('learn'); return true; } return false; }, [tab]), !round && !numbers && !daily);
+  useBack(useCallback(() => { if (tab !== 'learn') { setTab('learn'); return true; } return false; }, [tab]), !round && !numbers && !daily && !sheet);
 
   if (!st.ready) return <div class="splash"><span class="dk">00–99</span></div>;
   if (st.error) return <div class="app"><h2>Could not open the database</h2><p class="muted">{st.error}</p></div>;
 
   const due = dueList(ctx(), 'mix').length;
+  const busy = !!(round || numbers || daily || sheet);
   const { streak } = streaks(st.reviews, Date.now());
   return (
     <>
-      <main class={`app${round || numbers || daily ? ' in-round' : ''}`}>
+      <main class={`app${busy ? ' in-round' : ''}`}>
         {round ? (
           <Session key={roundKey} spec={round} onExit={() => { setRound(null); window.scrollTo(0, 0); }} onAgain={(s) => { setRound(s); setRoundKey((k) => k + 1); }} />
+        ) : sheet ? (
+          <SheetSession key={sheet} onExit={() => { setSheet(0); window.scrollTo(0, 0); }} onAgain={playSheet} start={start} />
         ) : numbers ? (
           <NumberDrill onExit={() => setNumbers(false)} preset={numbers === true ? undefined : numbers} />
         ) : daily ? (
@@ -81,17 +86,18 @@ export function App() {
               </div>
             </header>
             {tab === 'learn' && <Learn start={start} openNumbers={() => { setNumbers(true); window.scrollTo(0, 0); }} openDaily={openDaily} />}
+            {tab === 'numbers' && <NumbersTab play={playSheet} start={start} />}
             {tab === 'progress' && <Progress start={start} />}
             {tab === 'cards' && <Cards />}
             {tab === 'settings' && <Settings />}
           </>
         )}
       </main>
-      {!round && !numbers && !daily && (
+      {!busy && (
         <nav class="tabs">
-          {TABS.map(([k, l, ic]) => (
-            <button key={k} class={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); closeSheet(); window.scrollTo(0, 0); }}>
-              <Icon name={ic} />{l}
+          {TABS.map(([k, l]) => (
+            <button key={k} class={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => { if (k !== tab) logEvent('tab', { tab: k }); setTab(k); closeSheet(); window.scrollTo(0, 0); }}>
+              <Icon name={k} />{l}
             </button>
           ))}
         </nav>

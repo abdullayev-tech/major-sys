@@ -7,6 +7,7 @@ An offline Android flashcard trainer for a 00–99 peg list (Major system style)
 - **Two speeds.** ⚡ *Insta*: tap before the bar runs out (default 3 s) or it counts as not known. *No limit*: think, then rate Forgot / Hard / Good / Easy.
 - **Two directions.** Number → picture and picture → number (keypad or 4 choices) are tracked as separate skills. Every card has an emoji so it is recognised at a glance.
 - **🎯 Daily 3.** Three cards a day learned deeply: studied with the cards they get mixed up with, linked into one story, repeated 4 times over the day, then seen again in the next two days' deck. On top of normal practice, never instead of it.
+- **# Numbers.** Speed Numbers the way memory athletes (and the mentor's sheets) do it: rows of 40 digits read 4 at a time (one journey stop, two pictures), memorised against the clock, written back on an empty grid, scored by competition rules. Every finger move and key press is saved, so the app finds the pairs you write wrong and the ones that slow you down.
 - **Smart reminders.** Local notifications planned from the memory model ("12 cards ready to review · fading first: 47 · 87 · 15").
 - **Everything is logged and exportable** (CSV or JSON, per table), and cards can be edited by hand or imported/patched from CSV/JSON, e.g. output from an AI chat.
 
@@ -24,7 +25,7 @@ The APK is also attached to each workflow run under *Artifacts*.
 
 ### Moving to a new version (or phone)
 
-Settings → *Your data* → **1 · Save everything** writes one file with everything (cards, memory, every answer, rounds, drills, Daily 3, events, settings). Send it to Telegram/Drive. Install the new version (uninstall the old one first if Android refuses the update), open the app and tap **Restore my backup** on the first screen. Backups from any older version work: on the way in, cards get the current fixes and the built-in card list upgrade.
+Settings → *Your data* → **1 · Save everything** writes one file with everything (cards, memory, every answer, rounds, drills, Daily 3, number sheets, events, settings). Send it to Telegram/Drive. Install the new version (uninstall the old one first if Android refuses the update), open the app and tap **Restore my backup** on the first screen. Backups from any older version work: on the way in, cards get the current fixes and the built-in card list upgrade.
 
 ### Signing (one-time setup)
 
@@ -77,6 +78,7 @@ Both the pressed button (`raw`) and the rating used (`rating`, `reason`) are log
 - *Endless*: never ends; keeps serving the best next card and never repeats the last few.
 - *60-s Sprint*: as many right answers as you can in one minute, against your personal best.
 - *Real numbers*: a 4–40 digit number appears, you build the story, then type it back. Lost pairs are listed and can be drilled straight away; attempts are logged in the `drills` table.
+- *Numbers tab (Speed Numbers)*: pick 1, 2, 5 or 10 rows of 40 and 1, 2 or 5 minutes. The sheet shows groups of 4; the yellow finger marks your stop, *Next* moves it (or tap a group), and your journey's stop name can show beside it while the journey is new (*My journey*, one stop per line). *Recall* (or the clock) ends memorising; you write the digits back on an empty grid with the keypad (*Skip* leaves a gap, tap any cell to jump). Scoring is the championship rule: a clean row of 40 is 40 points, one mistake or gap 20, two or more 0, and the last row counts only what you wrote (all right = that many, one mistake = half). The result lists the rows, the pairs you wrote wrong (drill them as cards in one tap), the slowest stops, and the whole sheet coloured right / wrong / not written. After a clean full sheet the next size is suggested, never forced. Across sheets the tab shows *Pairs you write wrong* and *Pairs that slow you down*: a stop's time is two pictures, so each pair's own time is estimated over all the stops it appeared in (stop time ≈ its pace + its partner's pace, solved over every sheet). Pairs missed twice or more in the last two weeks, or clearly slow, are suggested for Daily 3. A sheet stopped half way (or left when the app closes) is kept as unfinished with everything it logged.
 - *Weakest 10 / 30 / 50*, *New +10 / +20 / all* (continues past your chosen range when it runs out), *Range* (e.g. a fast Insta placement run over 00–79 you already know), *Mix-ups* (pairs you confused, back to back).
 - A miss comes back 3 cards later until you get it. Missed again? Asking blind again rarely works (28 % on the 2nd retry in the owner's log), so it is first shown face up (*look again*, logged as an event), then asked 3 cards later. Cards you mix up are slotted next to each other.
 - A smart round takes at most **2 cards that keep failing** (forgotten 3+ times, or missed in 40 %+ of 5+ answers), so they can't sink a whole round; Daily 3, Weakest and Mix-ups still serve them. Nothing is capped: if little else is left, they fill the round.
@@ -99,16 +101,18 @@ Settings → *Your data*. Send files to the share sheet (Drive, Telegram...) or 
 | `reviews` | answer: `shownAt`, `actAt`, `ratedAt`, `recallMs`, `decideMs`, `limitMs`, `timedOut`, `answer`, `raw`, `rating`, `reason`, model state before/after (`rBefore`, `sBefore`, `sAfter`, `ivDays`...), `pos` in round, `repeat`, hour, weekday |
 | `sessions` | round: focus, mode (round / endless / sprint), speed, direction, planned vs answered, correct, abandoned |
 | `drills` | real-number attempt: number shown, what you typed, study and recall time, pairs lost, peeks (`daily` = the day, for "today's number") |
+| `sheets` | Speed Numbers sheet: size, time allowed, time used, time up or not, digits reached, digits per minute, write time, points per row, mistakes per row, wrong pairs, and the raw logs: `finger_log` (`ms:group` for every finger move, `-1` = memorising ended) and `key_log` (`ms:cell:key`, key = digit, `x` delete, `s` skip, `c` jumped there) |
+| `sheet_pairs` | pair on a sheet: its row and stop (and stop name), time on that stop the first time and in total, visits, the last stop flag, what you wrote, right or wrong, time to write it. The table to find slow and missed pairs in a spreadsheet |
 | `daily` | Daily 3 day: the 3 cards, why they were suggested, your story, reps done and when, answers that day, strength then and now |
 | `facets` | raw memory state per number and direction |
 | `cards` | card content (re-importable) |
-| `events` | app open/resume/pause, reminder taps, edits, imports, exports, setting changes |
+| `events` | app open/resume/pause, tab switches, reminder taps, edits, imports, exports, setting changes, sheet start / recall / finish / stop / app hidden mid-sheet, journey edits |
 
 *Full backup* writes everything to one JSON file; *Restore a full backup* reads it back.
 
 ## Editing cards
 
-The built-in list is **V6** (V5, 2026-11-30: 15 Tesla, 78 Zebra, 82 Banana, 86 Burger, 89 Baqa replace year-fact pictures; V6, 2026-12-01: new emojis for 25 27 35 43 48 61 81 83 87, 84 Bahmal yostiq replaces Tetris, shorter titles for 74 92 98). On update, and when an older backup is restored, the steps in [card-upgrades.json](src/data/card-upgrades.json) run oldest first: every card still exactly as the version before had it is upgraded; a new picture starts its memory again (its answers stay in the log); cards you changed yourself are left alone, and so is an emoji you picked. A card with a new picture is not left behind the backlog: smart rounds bring in up to 2 of them each time until they have been met. A backup written like "Tetris (1984)" keeps the bracket as its link when you swap to it.
+The built-in list is **V7** (V5, 2026-11-30: 15 Tesla, 78 Zebra, 82 Banana, 86 Burger, 89 Baqa replace year-fact pictures; V6, 2026-12-01: new emojis for 25 27 35 43 48 61 81 83 87, 84 Bahmal yostiq replaces Tetris, shorter titles for 74 92 98; V7: 25 Nest termite instead of the Nest One tower, same N-S link so its memory is kept). On update, and when an older backup is restored, the steps in [card-upgrades.json](src/data/card-upgrades.json) run oldest first: every card still exactly as the version before had it is upgraded; a new picture starts its memory again (its answers stay in the log); cards you changed yourself are left alone, and so is an emoji you picked. A card with a new picture is not left behind the backlog: smart rounds bring in up to 2 of them each time until they have been met. A backup written like "Tetris (1984)" keeps the bracket as its link when you swap to it.
 
 
 - **By hand**: Cards → tap a card → *Edit card*. A changed picture can optionally reset that card's memory (its history stays in the log). *Use the backup picture* asks first, keeps the old picture as the backup (pressing it again switches back exactly), and gives a backup like "Tesla (T-S)" a letter link.

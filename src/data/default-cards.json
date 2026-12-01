@@ -139,7 +139,7 @@
   "link": "they look like 11",
   "type": "Shape",
   "risk": "Medium",
-  "watch": "Tower group with 25 and 39: these are the two identical grey ones.",
+  "watch": "Tower group with 39: these are the two identical grey ones.",
   "backup": "Twix (two bars look like 11)",
   "notes": ""
  },
@@ -301,13 +301,13 @@
  },
  {
   "n": "25",
-  "title": "Nest One",
-  "emoji": "🌆",
-  "scene": "the glass tower of Tashkent City, lights racing up to the top",
+  "title": "Nest termite",
+  "emoji": "🐜",
+  "scene": "a tall termite nest, termites pouring out of every hole",
   "link": "Nest spells N-S",
   "type": "Letters",
   "risk": "Medium",
-  "watch": "Tower group with 11 and 39: this is the tall glass one with racing lights.",
+  "watch": "Say nest first: Nest spells N-S. A termite tower of earth, not a bird's nest (birds are 13 22 38 91 92 96).",
   "backup": "Volleyball spike (a set goes to 25)",
   "notes": ""
  },
@@ -475,7 +475,7 @@
   "link": "Italy's code is +39",
   "type": "Country code",
   "risk": "Medium",
-  "watch": "Tower group with 11 and 25: Pisa is the white one that leans.",
+  "watch": "Tower group with 11: Pisa is the white one that leans.",
   "backup": "Spaghetti (also Italy)",
   "notes": ""
  },

@@ -1,5 +1,5 @@
 {
- "version": 6,
+ "version": 7,
  "note": "Each step lists the cards that changed in that version, as the version before had them (title and link, plus emoji when only the emoji changed). A card still exactly like that is upgraded to the current built-in card; a changed link means a new picture, so its memory starts again. Cards the player changed themselves are left alone.",
  "steps": [
   {
@@ -196,6 +196,27 @@
      "title": "Baby Godzilla",
      "link": "the 1998 Godzilla film had baby Godzillas",
      "emoji": "🦎"
+    }
+   }
+  },
+  {
+   "version": 7,
+   "note": "Owner update of 2026-12-01: 25 Nest termite instead of the Nest One tower (same N-S link, memory kept); 11 and 39 no longer warn about 25.",
+   "from": {
+    "25": {
+     "title": "Nest One",
+     "link": "Nest spells N-S",
+     "emoji": "🌆"
+    },
+    "11": {
+     "title": "Twin Towers",
+     "link": "they look like 11",
+     "emoji": "🏢"
+    },
+    "39": {
+     "title": "Tower of Pisa",
+     "link": "Italy's code is +39",
+     "emoji": "🇮🇹"
     }
    }
   }

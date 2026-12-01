@@ -140,7 +140,7 @@ export const pic = (card: Card | undefined) => (card ? `${card.emoji ? card.emoj
  * Taps act on touch-down (no wait for the finger to lift), and each key flashes so a fast
  * thumb can feel every press. Keyboard Enter/Space still works through onClick (detail 0).
  */
-function press(fn: () => void) {
+export function press(fn: () => void) {
   return {
     onPointerDown: (e: PointerEvent) => {
       if (e.button !== 0) return;
@@ -178,9 +178,10 @@ export function useArmed(key: unknown, ms = 450): () => boolean {
   return () => Date.now() - t.current.at >= ms;
 }
 
-export function Icon({ name }: { name: 'learn' | 'progress' | 'cards' | 'settings' | 'bolt' | 'think' | 'back' }) {
+export function Icon({ name }: { name: 'learn' | 'numbers' | 'progress' | 'cards' | 'settings' | 'bolt' | 'think' | 'back' }) {
   const p = {
     learn: <><rect x="4" y="3" width="13" height="17" rx="3" /><path d="M8 21h10a2 2 0 0 0 2-2V7" /></>,
+    numbers: <path d="M5 9h15M4 15h15M10 3.5 8 20.5M16 3.5l-2 17" />,
     progress: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
     cards: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,

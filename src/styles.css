@@ -455,3 +455,55 @@ code { font-size: .9em; background: rgba(0, 0, 0, .12); padding: 1px 5px; border
 .move ol { margin: 8px 0 0; padding-left: 20px; font-size: 14px; color: var(--mut); display: grid; gap: 4px; }
 .settings .move .btn { background: var(--bg2); }
 .settings .move .btn.solid { background: var(--saf); }
+
+/* numbers: Speed Numbers sheet (rows of 40, groups of 4 = one journey stop) */
+.nx-run { display: flex; flex-direction: column; height: calc(100vh - 38px - var(--sat) - var(--sab)); height: calc(100dvh - 38px - var(--sat) - var(--sab)); }
+.nx-run .bar { flex: none; }
+.nx-title { flex: 1; font: 800 16px Unbounded, sans-serif; }
+.nx-clock { font: 800 15px Unbounded, sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+.nx-clock.warn { color: var(--acc); }
+.btn.nx-top { width: auto; margin: 0; min-height: 44px; padding: 6px 16px; flex: none; }
+.nx-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 2px 4px 8px; }
+.nx-row + .nx-row { margin-top: 12px; }
+.nx-rl { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0 0 4px 2px; }
+.nx-ln { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.nx-g { font: 700 clamp(15px, 4.4vw, 19px)/1 ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace; letter-spacing: .05em; padding: 9px 0; border-radius: 9px; background: var(--card); color: var(--cink); font-variant-numeric: tabular-nums; }
+.nx-g.done { opacity: .42; }
+.nx-g.on { background: var(--saf); color: var(--dark); box-shadow: 0 0 0 3px rgba(245, 184, 61, .35); opacity: 1; }
+.nx-stop { display: flex; align-items: baseline; gap: 8px; background: var(--bg2); border-radius: 12px; padding: 9px 12px; margin-bottom: 8px; font-size: 15px; }
+.nx-stop span { margin-left: auto; color: var(--mut); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.nx-nav { display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
+.nx-nav .btn { margin: 0; min-height: 64px; font-size: 18px; }
+.nx-cg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; background: var(--bg2); border-radius: 9px; padding: 3px; }
+.nx-c { height: 32px; display: grid; place-items: center; border-radius: 6px; background: var(--bg3); color: var(--ink); font: 700 16px ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace; padding: 0; }
+.nx-c.cur { background: var(--card); color: var(--cink); box-shadow: inset 0 0 0 2px var(--saf); }
+.nx-c.ok { background: color-mix(in srgb, var(--grn) 30%, var(--bg2)); color: var(--ink); }
+.nx-c.bad { background: var(--acc); color: #fff; }
+.nx-c.miss { background: transparent; color: var(--mut); opacity: .6; }
+.nx-run .keypad button { height: clamp(48px, 7vh, 62px); }
+.nx-score { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 4px 0 2px; }
+.nx-score .tag { font-size: 13px; font-weight: 800; color: var(--mut); }
+.nx-score .dk { font: 800 64px/1 Unbounded, sans-serif; color: var(--saf); margin: 4px 0; }
+.nx-score .dsub { font-size: 14px; color: var(--mut); }
+.kpis.nx-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpis.nx-3 .kpi b { font-size: 18px; }
+.nx-list { display: grid; gap: 6px; }
+.nx-li { display: flex; align-items: center; gap: 10px; background: var(--bg2); border-radius: 12px; padding: 9px 12px; font-size: 14px; }
+.nx-li .k { font: 800 14px Unbounded, sans-serif; min-width: 52px; }
+.nx-li .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-li .p { font-weight: 800; white-space: nowrap; }
+.nx-li.good .p { color: var(--grn); }
+.nx-li.half .p { color: var(--saf); }
+.nx-li.zero .p, .nx-li .p.bad { color: var(--acc); }
+.nx-pc b { font-family: Unbounded, sans-serif; }
+.nx-pc small { margin-left: 2px; }
+.nx-sheet { margin-top: 4px; }
+.nx-result .btn { margin-top: 10px; }
+.sheet .nx-li, .sheet .nx-cg { background: var(--soft); }
+.sheet .nx-c.ok { background: color-mix(in srgb, var(--grn) 35%, var(--card)); color: var(--cink); }
+.sheet .nx-c.miss { color: var(--cmut); }
+.sheet .nx-score .tag, .sheet .nx-score .dsub { color: var(--cmut); }
+.sheet .kpi { background: var(--soft); }
+.sheet .kpi span { color: var(--cmut); }
+.sheet .nx-rl { color: var(--cmut); }
+.sheet .nx-li.good .p { color: color-mix(in srgb, var(--grn) 55%, var(--cink)); }

@@ -54,6 +54,9 @@ export function rankForDaily(c: Ctx, exclude: Set<string> = new Set()): Suggesti
     if (kn.r !== null && kn.r < 0.8) { prio += 5; why = `Fading: ${Math.round(kn.r * 100)}% recall`; }
     if (slow) { prio += 8; why = `Slow: about ${(typicalMs(slow) / 1000).toFixed(1)} s`; }
     if (mix) { prio += 10 + mix.count * 2; why = `Mixed up with ${mix.n} (${mix.count}×)`; }
+    const sh = c.sheetPairs?.[n];
+    if (sh?.slowMs) { prio += 8; why = `Slow on sheets: about ${(sh.slowMs / 1000).toFixed(1)} s`; }
+    if (sh && sh.miss >= 2) { prio += 10 + sh.miss * 3; why = `Written wrong on sheets ${sh.miss}×`; }
     if (lapses >= 2) { prio += 12 + lapses * 2; why = `Forgotten ${lapses}× (${misses} misses)`; }
     if (kn.level === 'mastered' || (kn.score ?? 0) >= 85) prio -= 60;
     out.push({ n, why, prio });

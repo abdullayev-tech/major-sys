@@ -2,11 +2,11 @@
  * Local database (IndexedDB inside the app). No server, works offline.
  * Every store here is a table that can be exported from Settings → Data.
  */
-export const TABLES = ['cards', 'facets', 'reviews', 'sessions', 'events', 'drills', 'daily'] as const;
+export const TABLES = ['cards', 'facets', 'reviews', 'sessions', 'events', 'drills', 'daily', 'sheets'] as const;
 export type Table = (typeof TABLES)[number] | 'kv';
 
 const NAME = 'major-sys';
-const VERSION = 3; // 2: drills, 3: daily (Daily 3 picks)
+const VERSION = 4; // 2: drills, 3: daily (Daily 3 picks), 4: sheets (Speed Numbers)
 let dbp: Promise<IDBDatabase> | null = null;
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
@@ -27,6 +27,7 @@ export function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('drills')) db.createObjectStore('drills', { keyPath: 'id', autoIncrement: true });
       if (!db.objectStoreNames.contains('daily')) db.createObjectStore('daily', { keyPath: 'day' });
+      if (!db.objectStoreNames.contains('sheets')) db.createObjectStore('sheets', { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);

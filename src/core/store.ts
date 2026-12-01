@@ -12,7 +12,8 @@ import { repairCard, upgradeCard, type Backup, type Change } from './io';
 import { applyAnswer, blankFacet, replay, type Answer, type Tuning } from './memory';
 import type { Ctx } from './scheduler';
 import { dailyReps, dayOf, REP_GAPS } from './daily';
-import type { AppEvent, Card, DailyPick, Dir, DirSetting, Drill, Facet, Focus, Meta, Mode, Review, Session, Settings, Speed } from './types';
+import { JOURNEY_EXAMPLE, missedPairs, pairStats, slowPairs } from './numbers';
+import type { AppEvent, Card, DailyPick, Dir, DirSetting, Drill, Facet, Focus, Meta, Mode, Review, Session, Settings, SheetRun, Speed } from './types';
 import { DAY, NUMS } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rangeFrom: 0, rangeTo: 99, instaMs: 3000, readMs: 1000, retention: 0.9, maxIvDays: 365,
   letters: ['V', 'T', 'N', 'M', 'X', 'S', 'G', 'Z', 'B', 'Q'], theme: 'system', haptics: true,
   reminders: { enabled: false, times: ['09:00', '20:30'], onlyWhenDue: true, wave: true, waveSize: 10, quietFrom: '22:30', quietTo: '08:00' },
+  sheet: { rows: 1, mins: 5, stops: false, journey: JOURNEY_EXAMPLE },
 };
 const DEFAULT_META: Meta = { k: 1, kN: 0, kFitAt: 0, installedAt: 0, lastBackupAt: 0, schema: 1 };
 
@@ -32,6 +34,7 @@ export interface State {
   sessions: Session[];
   drills: Drill[];
   daily: Record<string, DailyPick>; // day → that day's Daily 3
+  sheets: SheetRun[];               // Speed Numbers sheets, oldest first
   settings: Settings;
   meta: Meta;
   resets: Record<string, number>; // n → time its memory was reset (older reviews ignored on replay)
@@ -40,7 +43,7 @@ export interface State {
 }
 
 export const S: State = {
-  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], drills: [], daily: {}, settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
+  ready: false, error: '', cards: {}, facets: {}, reviews: [], sessions: [], drills: [], daily: {}, sheets: [], settings: DEFAULT_SETTINGS, meta: DEFAULT_META,
   resets: {}, firstSeen: {}, v: 0,
 };
 
@@ -67,6 +70,8 @@ export const defaultCards = (): Card[] => (DEFAULT_CARDS as Omit<Card, 'updatedA
 function mergeSettings(x: Partial<Settings> | undefined): Settings {
   const s = { ...DEFAULT_SETTINGS, ...(x || {}) } as Settings;
   s.reminders = { ...DEFAULT_SETTINGS.reminders, ...(x?.reminders || {}) };
+  s.sheet = { ...DEFAULT_SETTINGS.sheet, ...(x?.sheet || {}) };
+  if (!Array.isArray(s.sheet.journey) || !s.sheet.journey.length) s.sheet.journey = JOURNEY_EXAMPLE.slice();
   if (!Array.isArray(s.letters) || s.letters.length !== 10) s.letters = DEFAULT_SETTINGS.letters.slice();
   return s;
 }
@@ -74,9 +79,9 @@ function mergeSettings(x: Partial<Settings> | undefined): Settings {
 export async function init(): Promise<void> {
   try {
     db.persistStorage();
-    const [cards, facets, reviews, sessions, drills, daily, settings, meta, resets] = await Promise.all([
+    const [cards, facets, reviews, sessions, drills, daily, sheets, settings, meta, resets] = await Promise.all([
       db.getAll<Card>('cards'), db.getAll<Facet>('facets'), db.getAll<Review>('reviews'), db.getAll<Session>('sessions'), db.getAll<Drill>('drills'),
-      db.getAll<DailyPick>('daily'), db.getKV<Settings>('settings'), db.getKV<Meta>('meta'), db.getKV<Record<string, number>>('resets'),
+      db.getAll<DailyPick>('daily'), db.getAll<SheetRun>('sheets'), db.getKV<Settings>('settings'), db.getKV<Meta>('meta'), db.getKV<Record<string, number>>('resets'),
     ]);
     const byN: Record<string, Card> = {};
     const defs = Object.fromEntries(defaultCards().map((c) => [c.n, c]));
@@ -112,6 +117,7 @@ export async function init(): Promise<void> {
     S.sessions = sessions.sort((a, b) => a.startedAt - b.startedAt);
     S.drills = drills.sort((a, b) => a.ts - b.ts);
     S.daily = Object.fromEntries(daily.map((d) => [d.day, d]));
+    S.sheets = sheets.sort((a, b) => a.startedAt - b.startedAt);
     S.settings = mergeSettings(settings);
     S.meta = { ...DEFAULT_META, ...(meta || {}) };
     if (!S.meta.installedAt) { S.meta.installedAt = Date.now(); S.meta.cardsV ??= CARDS_V; await db.setKV('meta', S.meta); }
@@ -144,6 +150,15 @@ function rebuildFirstSeen() {
 
 /** Rounds left open because the app was closed: mark them, keep every answer. */
 async function closeAbandoned() {
+  // a sheet left running when the app closed: keep everything it logged, mark it stopped
+  const runs = S.sheets.filter((r) => !r.endedAt);
+  for (const r of runs) {
+    const lastKey = r.recallLog[r.recallLog.length - 1]?.[0] || 0;
+    const lastMove = r.memLog[r.memLog.length - 1]?.[0] || 0;
+    r.endedAt = r.recallAt ? r.recallAt + lastKey : r.startedAt + lastMove;
+    r.abandoned = true;
+  }
+  if (runs.length) await db.write([{ t: 'sheets', put: runs }]);
   const open = S.sessions.filter((s) => !s.endedAt);
   if (!open.length) return;
   for (const s of open) {
@@ -162,7 +177,31 @@ export function ctx(now = Date.now()): Ctx {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   const newToday = Object.values(S.firstSeen).filter((t) => t >= start.getTime()).length;
-  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday, cards: S.cards, resets: S.resets };
+  return { facets: S.facets, settings: S.settings, k: S.meta.k, now, newToday, cards: S.cards, resets: S.resets, sheetPairs: sheetSignals(now) };
+}
+
+/* ---------------- Numbers (Speed Numbers sheets) ---------------- */
+
+let sheetCache: { key: string; v: NonNullable<Ctx['sheetPairs']> } = { key: '', v: {} };
+/** What the last two weeks of sheets say about each pair (for Daily 3 suggestions). */
+function sheetSignals(now: number): NonNullable<Ctx['sheetPairs']> {
+  const last = S.sheets[S.sheets.length - 1];
+  const key = `${S.sheets.length}:${last?.endedAt || 0}:${Math.floor(now / 3_600_000)}`;
+  if (sheetCache.key === key) return sheetCache.v;
+  const st = pairStats(S.sheets, now - 14 * DAY);
+  const v: NonNullable<Ctx['sheetPairs']> = {};
+  for (const p of missedPairs(st)) v[p.n] = { miss: p.miss, slowMs: null };
+  for (const p of slowPairs(st)) v[p.n] = { miss: v[p.n]?.miss || 0, slowMs: p.paceMs };
+  sheetCache = { key, v };
+  return v;
+}
+
+/** Write a sheet as it is now (called often while it runs, so closing the app loses nothing). */
+export async function saveSheet(run: SheetRun, notify = false) {
+  const i = S.sheets.findIndex((r) => r.id === run.id);
+  if (i >= 0) S.sheets[i] = run; else S.sheets.push(run);
+  try { await db.write([{ t: 'sheets', put: [run] }]); } catch { /* the next save retries */ }
+  if (notify) { changed(); poke(); }
 }
 
 export async function logEvent(type: string, data: unknown = {}) {
@@ -347,10 +386,10 @@ export async function resetMemoryAll() {
 
 export async function eraseEverything() {
   await db.write([
-    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true }, { t: 'drills', clear: true }, { t: 'daily', clear: true },
+    { t: 'facets', clear: true }, { t: 'reviews', clear: true }, { t: 'sessions', clear: true }, { t: 'events', clear: true }, { t: 'drills', clear: true }, { t: 'daily', clear: true }, { t: 'sheets', clear: true },
     { t: 'cards', clear: true, put: defaultCards() }, { t: 'kv', clear: true },
   ]);
-  S.facets = {}; S.reviews = []; S.sessions = []; S.drills = []; S.daily = {}; S.resets = {}; S.firstSeen = {};
+  S.facets = {}; S.reviews = []; S.sessions = []; S.drills = []; S.daily = {}; S.sheets = []; S.resets = {}; S.firstSeen = {};
   S.cards = Object.fromEntries(defaultCards().map((c) => [c.n, c]));
   S.settings = mergeSettings(undefined);
   S.meta = { ...DEFAULT_META, installedAt: Date.now() };
@@ -362,7 +401,7 @@ export async function eraseEverything() {
 /** Screen preferences kept in browser storage; they travel with the backup too. */
 const PREF_KEYS = ['exportDest', 'drillLen'];
 
-/** Everything, in one file: cards, memory, every answer, rounds, drills, Daily 3, events, settings, preferences. */
+/** Everything, in one file: cards, memory, every answer, rounds, drills, Daily 3, sheets, events, settings, preferences. */
 export async function fullBackup(): Promise<Backup> {
   const events = await db.getAll<AppEvent>('events');
   const prefs: Record<string, string> = {};
@@ -370,7 +409,7 @@ export async function fullBackup(): Promise<Backup> {
   return {
     app: 'major-sys', schema: 1, exportedAt: new Date().toISOString(), appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '', prefs,
     settings: S.settings, meta: { ...S.meta, resets: S.resets },
-    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events, drills: S.drills, daily: Object.values(S.daily) },
+    tables: { cards: Object.values(S.cards), facets: Object.values(S.facets), reviews: S.reviews, sessions: S.sessions, events, drills: S.drills, daily: Object.values(S.daily), sheets: S.sheets },
   };
 }
 
@@ -380,7 +419,7 @@ export async function fullBackup(): Promise<Backup> {
  * memory is replayed from the answers if the backup has none.
  */
 export async function restoreBackup(b: Backup) {
-  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[]; drills?: Drill[]; daily?: DailyPick[] };
+  const t = b.tables as unknown as { cards: Card[]; facets?: Facet[]; reviews: Review[]; sessions?: Session[]; events?: AppEvent[]; drills?: Drill[]; daily?: DailyPick[]; sheets?: SheetRun[] };
   const meta = { ...DEFAULT_META, ...((b.meta as Partial<Meta>) || {}) };
   const resets = ((b.meta as { resets?: Record<string, number> })?.resets) || {};
   await db.write([
@@ -391,6 +430,7 @@ export async function restoreBackup(b: Backup) {
     { t: 'events', clear: true, put: t.events || [] },
     { t: 'drills', clear: true, put: t.drills || [] },
     { t: 'daily', clear: true, put: t.daily || [] },
+    { t: 'sheets', clear: true, put: t.sheets || [] },
     { t: 'kv', clear: true, put: [{ key: 'settings', value: mergeSettings(b.settings as Settings) }, { key: 'meta', value: meta }, { key: 'resets', value: resets }] },
   ]);
   for (const [k, v] of Object.entries(b.prefs || {})) { if (PREF_KEYS.includes(k)) { try { localStorage.setItem(k, v); } catch { /* fine */ } } }

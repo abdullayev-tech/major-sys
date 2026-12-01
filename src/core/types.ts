@@ -127,6 +127,44 @@ export interface DailyPick {
   story: string;          // the player's story linking the three pictures
 }
 
+/**
+ * One Speed Numbers sheet, the mentor's format: rows of 40 digits, memorise as far as you get in
+ * the time, then write them back. Every action is kept (finger moves while memorising, every key
+ * while writing), so slow and missed pairs can be found later.
+ */
+export interface SheetRun {
+  id: string;
+  startedAt: number;      // memorising started
+  recallAt: number;       // writing started (0 = never got there)
+  endedAt: number;        // finished or stopped (0 = still running)
+  rows: number;           // rows of 40 on the sheet
+  limitMs: number;        // memorising time allowed
+  digits: string;         // the sheet, row after row
+  stops: boolean;         // journey stop names shown beside the finger
+  journey: string[];      // stop names in use (empty when hidden)
+  memMs: number;          // time spent memorising
+  timeUp: boolean;        // the clock ended memorising, not the Recall button
+  reached: number;        // digits the finger got to
+  answer: string;         // what was written, '_' = blank
+  recallMs: number;       // time spent writing
+  score: number;          // competition points: clean row 40, one mistake 20, more 0; the last row counts what was written
+  right: number;          // digits right
+  written: number;        // digits written
+  rowPts: number[];
+  rowErr: number[];
+  wrong: string[];        // pairs written wrong: "78>79", "78>__" = left blank
+  memLog: [number, number][];            // finger moves [ms since start, group of 4]; group -1 = memorising ended
+  recallLog: [number, number, string][]; // [ms since writing started, cell, key]: digit, 'x' delete, 's' skip, 'c' moved there
+  abandoned: boolean;     // stopped before finishing
+}
+
+export interface SheetPrefs {
+  rows: number;           // 1 | 2 | 5 | 10
+  mins: number;           // memorising minutes
+  stops: boolean;         // show the journey stop beside the finger
+  journey: string[];      // the player's journey, one stop per line
+}
+
 export interface AppEvent {
   id?: number;
   ts: number;
@@ -161,6 +199,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   haptics: boolean;
   reminders: Reminders;
+  sheet: SheetPrefs;      // Numbers tab (Speed Numbers sheet)
 }
 
 export interface Meta {
