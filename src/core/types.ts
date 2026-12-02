@@ -156,6 +156,8 @@ export interface SheetRun {
   memLog: [number, number][];            // finger moves [ms since start, group of 4]; group -1 = memorising ended
   recallLog: [number, number, string][]; // [ms since writing started, cell, key]: digit, 'x' delete, 's' skip, 'c' moved there
   abandoned: boolean;     // stopped before finishing
+  hints?: boolean;        // picture hints were on: the stop's two numbers above Next, tap one to see its picture
+  peekLog?: [number, number, number][];  // [ms since start, pair (0 = digits 1-2), 1 shown | 0 hidden again]
 }
 
 export interface SheetPrefs {
@@ -163,6 +165,7 @@ export interface SheetPrefs {
   mins: number;           // memorising minutes
   stops: boolean;         // show the journey stop beside the finger
   journey: string[];      // the player's journey, one stop per line
+  hints: boolean;         // picture hints while memorising (a peek is always saved)
 }
 
 export interface AppEvent {

@@ -35,7 +35,7 @@ export interface Ctx {
   newToday: number; // cards seen for the first time today (for coach tips, never a cap)
   cards?: Record<string, Card>; // card content, for "watch out" partners (optional so tests can leave it out)
   resets?: Record<string, number>; // n → when its memory was reset (a new picture)
-  sheetPairs?: Record<string, { miss: number; slowMs: number | null }>; // what recent Speed Numbers sheets say about each pair
+  sheetPairs?: Record<string, { miss: number; slowMs: number | null; peeks?: number }>; // what recent Speed Numbers sheets say about each pair
 }
 
 /** A new picture (memory reset) not met yet: smart rounds bring up to this many in ahead of the backlog. */

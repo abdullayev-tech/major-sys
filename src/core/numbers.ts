@@ -113,6 +113,8 @@ export interface PairStat {
   paceN: number;         // stops behind that estimate
   recallMs: number | null; // average time to write it back
   recallN: number;
+  peeks: number;         // sheets where its picture was looked at while memorising (picture hints)
+  peekMiss: number;      // ...and it was still written wrong or left blank
 }
 
 /** Runs whose numbers can be trusted for pace and misses. */
@@ -125,7 +127,7 @@ const usable = (r: SheetRun) => r.recallAt > 0 && r.endedAt > 0;
  */
 export function pairStats(runs: SheetRun[], since = 0): Record<string, PairStat> {
   const st: Record<string, PairStat> = {};
-  const get = (n: string) => (st[n] ??= { n, seen: 0, miss: 0, misses: [], paceMs: null, paceN: 0, recallMs: null, recallN: 0 });
+  const get = (n: string) => (st[n] ??= { n, seen: 0, miss: 0, misses: [], paceMs: null, paceN: 0, recallMs: null, recallN: 0, peeks: 0, peekMiss: 0 });
   const obs: { a: string; b: string; ms: number }[] = [];
   const rec: Record<string, number[]> = {};
   for (const r of runs) {
@@ -136,6 +138,11 @@ export function pairStats(runs: SheetRun[], since = 0): Record<string, PairStat>
       p.seen++;
       const got = r.answer.slice(i, i + 2);
       if (got !== p.n) { p.miss++; p.misses.push(got); }
+    }
+    for (const i of peekedPairs(r)) {
+      const p = get(r.digits.slice(2 * i, 2 * i + 2));
+      p.peeks++;
+      if (r.answer.slice(2 * i, 2 * i + 2) !== p.n) p.peekMiss++;
     }
     const groups = r.digits.length / GROUP;
     const gt = groupTimes(r.memLog, groups);
@@ -180,6 +187,11 @@ export function missedPairs(st: Record<string, PairStat>, min = 2): PairStat[] {
   return Object.values(st).filter((p) => p.miss >= min).sort((a, b) => b.miss - a.miss || b.miss / b.seen - a.miss / a.seen);
 }
 
+/** Pairs whose picture you had to look at while memorising, most often first. */
+export function peekedOften(st: Record<string, PairStat>, min = 1): PairStat[] {
+  return Object.values(st).filter((p) => p.peeks >= min).sort((a, b) => b.peeks - a.peeks || b.peekMiss - a.peekMiss);
+}
+
 /** Pairs clearly slower to place than your usual (at least 1.4× your median, measured on 3+ stops). */
 export function slowPairs(st: Record<string, PairStat>, minN = 3): PairStat[] {
   const xs = Object.values(st).filter((p) => p.paceMs !== null && p.paceN >= minN);
@@ -204,3 +216,73 @@ export const digitsPerMin = (r: SheetRun) => (r.memMs > 0 ? Math.round(r.reached
 
 /** Stop name for a group, wrapping round the journey. */
 export const stopName = (journey: string[], g: number) => (journey.length ? journey[g % journey.length] : '');
+
+/* ---------------- picture hints and the result screen ---------------- */
+
+/** Pair positions (0 = digits 1-2) whose picture was shown at least once while memorising. */
+export function peekedPairs(r: SheetRun): Set<number> {
+  const out = new Set<number>();
+  for (const [, i, v] of r.peekLog || []) if (v === 1) out.add(i);
+  return out;
+}
+
+/**
+ * How one pair came back. 'ok' right, 'peek' right after looking at its picture, 'bad' written
+ * wrong ('swap' = right digits the other way round), 'empty' reached but left blank,
+ * 'not' memorising stopped before it.
+ */
+export type PairState = 'ok' | 'peek' | 'bad' | 'empty' | 'not';
+export interface PairView { i: number; want: string; got: string; k: PairState; peeked: boolean; swap: boolean }
+
+export function pairViews(r: SheetRun): PairView[] {
+  const peeked = peekedPairs(r);
+  const out: PairView[] = [];
+  for (let i = 0; 2 * i < r.digits.length; i++) {
+    const want = r.digits.slice(2 * i, 2 * i + 2);
+    const got = r.answer.slice(2 * i, 2 * i + 2);
+    const blank = isBlank(got[0]) && isBlank(got[1]);
+    const pk = peeked.has(i);
+    let k: PairState;
+    if (got === want) k = pk ? 'peek' : 'ok';
+    else if (blank) k = r.recallAt && 2 * i < r.reached ? 'empty' : 'not'; // stopped while memorising: nothing was asked back yet
+    else k = 'bad';
+    out.push({ i, want, got, k, peeked: pk, swap: k === 'bad' && want[0] !== want[1] && got === want[1] + want[0] });
+  }
+  return out;
+}
+
+export interface SheetFacts {
+  lost: number;             // points a clean copy of what you wrote would have scored, minus what it scored
+  rowsHalved: number[];     // rows a single slip cut in half
+  peekWrong: PairView[];    // looked at it, still wrong or blank
+  swaps: PairView[];
+  mixes: PairView[];        // wrong, not a swap, not peeked (those are above)
+  lostStops: number[];      // stops (groups of 4) reached where both pairs came back empty
+  empties: PairView[];      // blank pairs outside lost stops
+  peekRight: PairView[];
+  slowest: { g: number; ms: number } | null;
+  stopMs: number;           // usual time per stop (median), 0 when unknown
+}
+
+export function sheetFacts(r: SheetRun, views = pairViews(r)): SheetFacts {
+  const sc = scoreSheet(r.digits, r.answer);
+  const lost = sc.rows.reduce((a, x) => a + x.upto, 0) - sc.score;
+  const lostStops: number[] = [];
+  for (let g = 0; 2 * g + 1 < views.length; g++) if (views[2 * g].k === 'empty' && views[2 * g + 1].k === 'empty') lostStops.push(g);
+  const inLost = (v: PairView) => lostStops.includes(v.i >> 1);
+  const gt = groupTimes(r.memLog, r.digits.length / GROUP);
+  const times = gt.first.map((ms, g) => ({ g, ms })).filter((x) => x.ms >= SKIP_MS && x.g !== gt.last);
+  const slowest = gt.moves >= 2 && times.length >= 3 ? times.reduce((a, b) => (b.ms > a.ms ? b : a)) : null;
+  return {
+    lost,
+    rowsHalved: sc.rows.filter((x) => x.err === 1).map((x) => x.r),
+    peekWrong: views.filter((v) => v.peeked && (v.k === 'bad' || v.k === 'empty')),
+    swaps: views.filter((v) => v.k === 'bad' && v.swap && !v.peeked),
+    mixes: views.filter((v) => v.k === 'bad' && !v.swap && !v.peeked),
+    lostStops,
+    empties: views.filter((v) => v.k === 'empty' && !v.peeked && !inLost(v)),
+    peekRight: views.filter((v) => v.k === 'peek'),
+    slowest: slowest && slowest.ms >= 1.5 * medianOf(times.map((x) => x.ms)) ? slowest : null,
+    stopMs: times.length >= 3 ? medianOf(times.map((x) => x.ms)) : 0,
+  };
+}

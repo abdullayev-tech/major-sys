@@ -1,14 +1,17 @@
 /*
  * Numbers tab: Speed Numbers the way the mentor tests it. Rows of 40 digits, read in groups of 4
- * (one journey stop, two pictures). A finger marks the group you are on; every finger move and
- * every key you press is saved, so the app can find the pairs you miss and the ones that slow you.
+ * (one journey stop, two pictures). A finger marks the group you are on; every finger move, every
+ * peek at a picture (picture hints) and every key you press is saved, so the app can find the pairs
+ * you miss, the ones you have to look at and the ones that slow you.
  * Sizes and times are choices, never locks: after a clean sheet the next size is only suggested.
+ * The look of hints and of the result was picked by the owner in the Numbers lab (2026-12-02).
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   GROUP, JOURNEY_EXAMPLE, MIN_CHOICES, ROW, ROW_CHOICES, blankAnswer, digitsPerMin, groupTimes, missedPairs, newDigits, nextSize,
-  pairStats, scoreSheet, slowPairs, stopName, writtenUpTo, wrongPairs,
+  pairStats, pairViews, peekedOften, peekedPairs, scoreSheet, sheetFacts, slowPairs, stopName, wrongPairs,
 } from '../core/numbers';
+import type { PairView } from '../core/numbers';
 import { buzz } from '../core/platform';
 import { S, logEvent, saveSettings, saveSheet, useStore } from '../core/store';
 import type { SheetPrefs, SheetRun } from '../core/types';
@@ -20,6 +23,7 @@ const when = (ts: number) => new Date(ts).toLocaleString(undefined, { month: 'sh
 const isBlank = (c: string | undefined) => !c || c === '_';
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const cardsWord = (n: number) => (n === 1 ? 'this card' : `these ${n} cards`);
+const peekWord = (r: SheetRun) => { const n = peekedPairs(r).size; return n ? ` · ${n} peek${n > 1 ? 's' : ''}` : ''; };
 
 /* ---------------- the tab ---------------- */
 
@@ -31,6 +35,7 @@ export function NumbersTab({ play, start }: { play: () => void; start: (r: Round
   const stats = pairStats(st.sheets);
   const missed = missedPairs(stats).slice(0, 10);
   const slow = slowPairs(stats).slice(0, 10);
+  const peeked = peekedOften(stats).slice(0, 10);
   const next = nextSize(st.sheets, p.rows);
   const sameSize = done.filter((r) => r.rows === p.rows);
   const best = sameSize.reduce((m, r) => Math.max(m, r.score), 0);
@@ -60,6 +65,7 @@ export function NumbersTab({ play, start }: { play: () => void; start: (r: Round
       <div class="row">{ROW_CHOICES.map((n) => <Chip key={n} on={p.rows === n} onClick={() => set({ rows: n })}>{n} · {n * ROW}</Chip>)}</div>
       <p class="lbl">Time to memorise</p>
       <div class="row">{MIN_CHOICES.map((m) => <Chip key={m} on={p.mins === m} onClick={() => set({ mins: m })}>{m} min</Chip>)}</div>
+      <Toggle on={p.hints} onChange={(v) => set({ hints: v })} label="Picture hints" hint="Tap a number above Next to see its picture" />
       <Toggle on={p.stops} onChange={(v) => set({ stops: v })} label="Show my journey stops" hint="The stop's name beside the finger, for while your journey is new" />
       <button class="btn" onClick={() => openSheet(<JourneySheet />)}>My journey · {p.journey.length} stops</button>
 
@@ -80,6 +86,14 @@ export function NumbersTab({ play, start }: { play: () => void; start: (r: Round
             </>
           ) : <p class="muted small">No pair wrong twice yet.</p>}
 
+          {peeked.length > 0 && (
+            <>
+              <p class="lbl">Pairs you peek at</p>
+              <div class="row">{peeked.map((m) => <span class="chip nx-pc" key={m.n}><b>{m.n}</b> {pic(st.cards[m.n])} <small>{m.peeks}×</small></span>)}</div>
+              <button class="btn" onClick={() => start({ focus: 'list', cards: peeked.map((m) => m.n), speed: 'insta' })}>Insta drill {cardsWord(peeked.length)}</button>
+            </>
+          )}
+
           <p class="lbl">Pairs that slow you down while memorising</p>
           {slow.length ? (
             <>
@@ -93,7 +107,7 @@ export function NumbersTab({ play, start }: { play: () => void; start: (r: Round
             {recent.map((r) => (
               <button class="item" key={r.id} onClick={() => openSheet(<div><h2>{when(r.startedAt)}</h2><SheetResult run={r} start={start} /></div>)}>
                 <span class="num lv-new">{r.rows * ROW}</span>
-                <span class="grow"><strong>{r.abandoned ? (r.recallAt ? 'Stopped while writing' : 'Stopped while memorising') : `${r.score} points · ${r.right}/${r.reached} right`}</strong><p>{when(r.startedAt)} · {clock(r.memMs)} · {digitsPerMin(r)} digits/min</p></span>
+                <span class="grow"><strong>{r.abandoned ? (r.recallAt ? 'Stopped while writing' : 'Stopped while memorising') : `${r.score} points · ${r.right}/${r.reached} right`}</strong><p>{when(r.startedAt)} · {clock(r.memMs)} · {digitsPerMin(r)} digits/min{peekWord(r)}</p></span>
               </button>
             ))}
           </div>
@@ -142,6 +156,7 @@ function freshRun(p: SheetPrefs): SheetRun {
     rows: p.rows, limitMs: p.mins * 60_000, digits, stops: p.stops, journey: p.stops ? p.journey.slice() : [],
     memMs: 0, timeUp: false, reached: GROUP, answer: blankAnswer(digits.length), recallMs: 0,
     score: 0, right: 0, written: 0, rowPts: [], rowErr: [], wrong: [], memLog: [[0, 0]], recallLog: [], abandoned: false,
+    hints: p.hints, peekLog: [],
   };
 }
 
@@ -183,6 +198,8 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
   const ans = useRef<string[]>(r.answer.split(''));
   const saveT = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
+  const shown = useRef<Set<number>>(new Set()); // pairs whose picture is showing now (picture hints)
+  const justPeeked = useRef(-1);
   const armed = useArmed(phase);
 
   const persist = (now = false) => {
@@ -207,7 +224,7 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
 
   useEffect(() => {
     saveSheet(r);
-    logEvent('sheet_start', { id: r.id, rows: r.rows, mins: r.limitMs / 60_000, stops: r.stops });
+    logEvent('sheet_start', { id: r.id, rows: r.rows, mins: r.limitMs / 60_000, stops: r.stops, hints: !!r.hints });
     const hide = () => { if (document.hidden) { persist(true); logEvent('sheet_hidden', { id: r.id, during: r.recallAt ? 'writing' : 'memorising' }); } };
     document.addEventListener('visibilitychange', hide);
     return () => { document.removeEventListener('visibilitychange', hide); abandon(); };
@@ -223,8 +240,20 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
     gRef.current = to;
     r.memLog.push([Date.now() - r.startedAt, to]);
     r.reached = Math.max(r.reached, (to + 1) * GROUP);
+    justPeeked.current = -1;
     setG(to);
     persist();
+  };
+
+  // picture hints: show or hide one pair's picture; every tap is kept
+  const peek = (pi: number) => {
+    if (r.recallAt) return;
+    const on = !shown.current.has(pi);
+    if (on) shown.current.add(pi); else shown.current.delete(pi);
+    (r.peekLog ??= []).push([Date.now() - r.startedAt, pi, on ? 1 : 0]);
+    justPeeked.current = pi;
+    persist();
+    redraw((x) => x + 1);
   };
 
   const toRecall = (timeUp: boolean) => {
@@ -262,7 +291,7 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
     Object.assign(r, { score: sc.score, right: sc.right, written: sc.written, rowPts: sc.rows.map((x) => x.pts), rowErr: sc.rows.map((x) => x.err), wrong: wrongPairs(r.digits, r.answer), endedAt: now, abandoned: false });
     clearTimeout(saveT.current);
     saveSheet(r, true);
-    logEvent('sheet_finish', { id: r.id, score: r.score, right: r.right, written: r.written, reached: r.reached, memMs: r.memMs, recallMs: r.recallMs });
+    logEvent('sheet_finish', { id: r.id, score: r.score, right: r.right, written: r.written, reached: r.reached, memMs: r.memMs, recallMs: r.recallMs, peeks: peekedPairs(r).size });
     buzz(r.written && r.right === r.written ? 'ok' : 'warn');
     setPhase('result');
   };
@@ -311,6 +340,24 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
         </div>
         <div class="dock">
           {r.stops && <div class="nx-stop">📍 <b>{stopName(r.journey, g)}</b><span>stop {g + 1} · row {Math.floor(g / (ROW / GROUP)) + 1}</span></div>}
+          {r.hints && (
+            <div class="nx-peeks">
+              {[0, 1].map((k) => {
+                const pi = g * 2 + k;
+                const n = r.digits.slice(pi * 2, pi * 2 + 2);
+                const c = st.cards[n];
+                const open = shown.current.has(pi);
+                return (
+                  <button key={pi} class={`nx-pk${open ? ' open' : ''}${justPeeked.current === pi ? ' anim' : ''}`} aria-pressed={open}
+                    aria-label={open ? `${n}: ${c?.title || ''}` : `Show the picture for ${n}`} {...press(() => peek(pi))}>
+                    {open
+                      ? <>{c?.emoji && <span class="pe" aria-hidden="true">{c.emoji}</span>}<span class="pm">{c?.title || n}</span></>
+                      : <span class="pn">{n}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div class="nx-nav">
             <button class="btn" aria-label="Back one stop" disabled={g === 0} {...press(() => move(gRef.current - 1))}>◀</button>
             <button class="btn solid" disabled={g === groups - 1} {...press(() => move(gRef.current + 1))}>Next ▶</button>
@@ -359,106 +406,162 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
 
 /* ---------------- the result (after a sheet, and from the list) ---------------- */
 
+const STATE_LABEL: Record<PairView['k'], string> = { ok: 'Right', peek: 'Right', bad: 'Wrong', empty: 'Empty', not: 'Not reached' };
+const isPair = (x: string) => /^\d\d$/.test(x);
+const shownGot = (v: PairView) => v.got.replace(/_/g, '·');
+
+/** One stop on the result: the two pairs as written, and (answers on) the right pair under a wrong one. */
+function StopTile({ a, b, sel, answers, onPick, label }: { a: PairView; b: PairView; sel: boolean; answers: boolean; onPick: () => void; label: string }) {
+  const wrong = (v: PairView) => v.k === 'bad' || v.k === 'empty';
+  const cell = (v: PairView) => <span class={`c ${v.k}`}>{v.k === 'not' ? v.want : v.k === 'empty' ? '' : shownGot(v)}</span>;
+  return (
+    <button class={`nx-st${sel ? ' sel' : ''}`} onClick={onPick} aria-label={label} aria-pressed={sel}>
+      <span class="sp">{cell(a)}{cell(b)}</span>
+      {answers && (wrong(a) || wrong(b)) && (
+        <span class="sp fx">{[a, b].map((v) => <span key={v.i}>{wrong(v) ? v.want : ''}</span>)}</span>
+      )}
+    </button>
+  );
+}
+
 export function SheetResult({ run: r, start }: { run: SheetRun; start: (x: RoundRequest) => void }) {
   const st = useStore();
   const sc = scoreSheet(r.digits, r.answer);
+  const views = pairViews(r);
+  const facts = sheetFacts(r, views);
   const gt = groupTimes(r.memLog, r.digits.length / GROUP);
-  const wrong = r.wrong.length ? r.wrong : wrongPairs(r.digits, r.answer);
-  const wrongNs = [...new Set(wrong.map((w) => w.slice(0, 2)))];
-  const slow = gt.moves >= 2
-    ? gt.first.map((t, g) => ({ g, t })).filter((x) => x.t >= 250 && x.g !== gt.last).sort((a, b) => b.t - a.t).slice(0, 4)
-    : [];
+  const peeks = peekedPairs(r).size;
+  const name = (n: string) => st.cards[n]?.title || n;
+  const stopLabel = (g: number) => (r.stops && r.journey.length ? stopName(r.journey, g) : `Stop ${g + 1}`);
+  const problem = (g: number) => [views[2 * g], views[2 * g + 1]].some((v) => v && v.k !== 'ok' && v.k !== 'not');
+  const groups = r.digits.length / GROUP;
+  const [sel, setSel] = useState(() => { for (let g = 0; g < groups; g++) if (problem(g)) return g; return 0; });
+  const [answers, setAnswers] = useState(false);
   const pics = r.reached / 2;
-  const shown = Math.min(r.digits.length, Math.max(ROW, Math.ceil(Math.max(writtenUpTo(r.answer), r.reached) / ROW) * ROW));
+  const shownRows = Math.min(r.rows, Math.max(1, Math.ceil(Math.max(r.reached, views.filter((v) => v.k !== 'not').length * 2) / ROW)));
+
+  // the stop you tapped
+  const pv = [views[2 * sel], views[2 * sel + 1]];
+  const bad = pv.filter((v) => v.k === 'bad' || v.k === 'empty');
+  const selMs = sel < r.reached / GROUP && sel !== gt.last && gt.moves >= 2 ? gt.first[sel] : 0;
+  let note = 'Clean stop.';
+  if (pv.every((v) => v.k === 'not')) note = 'Not reached this time.';
+  else if (pv.every((v) => v.k === 'empty')) note = 'Both pictures lost: the place did not hold them.';
+  else if (bad.length) note = bad.length > 1 ? 'Both pictures slipped here.' : 'One picture slipped here.';
+  else if (pv.some((v) => v.peeked)) note = 'A peek helped here.';
+  const stopDrill = [...new Set(bad.flatMap((v) => (v.k === 'bad' && isPair(v.got) && st.cards[v.got] ? [v.want, v.got] : [v.want])))];
+
+  // coach: what cost points and what to do about it, most useful first
+  const coach: { b: string; t: string }[] = [];
+  if (facts.rowsHalved.length) {
+    const cost = facts.rowsHalved.reduce((a, ri) => a + (sc.rows[ri].upto - sc.rows[ri].pts), 0);
+    const rows = facts.rowsHalved.map((x) => x + 1).join(', ');
+    coach.push({ b: `One slip halved row ${rows}.`, t: `That cost ${cost} points. Clean, a row is worth 40.` });
+  }
+  const pw = facts.peekWrong[0];
+  if (pw) coach.push({ b: `${pw.want} → ${pw.k === 'empty' ? 'empty' : shownGot(pw)}.`, t: `You peeked at ${name(pw.want)} and still lost it. ${pw.k === 'bad' && isPair(pw.got) ? `Drill it next to ${pw.got}.` : 'Drill it until it comes without looking.'}` });
+  const sw = facts.swaps[0];
+  if (sw) coach.push({ b: `${sw.want} → ${sw.got}.`, t: `Swapped: right digits, wrong order. ${name(sw.want)} and ${name(sw.got)}: give each its own sound or motion.` });
+  const mx = facts.mixes[0];
+  if (mx) coach.push({ b: `${mx.want} → ${shownGot(mx)}.`, t: isPair(mx.got) && st.cards[mx.got] ? `${name(mx.want)} came back as ${name(mx.got)}. Drill them side by side.` : `${name(mx.want)} only half came back. Drill it.` });
+  const ls = facts.lostStops[0];
+  if (ls !== undefined) {
+    const a = r.digits.slice(ls * 4, ls * 4 + 2), b = r.digits.slice(ls * 4 + 2, ls * 4 + 4);
+    coach.push({ b: `${stopLabel(ls)} came back empty.`, t: `Make ${name(a)} and ${name(b)} touch the place, so it holds them.` });
+  }
+  if (facts.peekRight.length) {
+    const ns = facts.peekRight.map((v) => v.want).join(', ');
+    coach.push({ b: `${facts.peekRight.length} peek${facts.peekRight.length > 1 ? 's' : ''} paid off.`, t: `${ns} came back right after a peek. Insta drill ${facts.peekRight.length > 1 ? 'them' : 'it'} so you won't need to look.` });
+  }
+  if (facts.slowest) coach.push({ b: `Slowest stop: ${r.digits.slice(facts.slowest.g * 4, facts.slowest.g * 4 + 4)}.`, t: `${secs(facts.slowest.ms)} there; your usual stop takes ${secs(facts.stopMs)}.` });
+  if (!coach.length && sc.written) coach.push({ b: 'Clean sheet.', t: sc.written >= r.digits.length ? 'Every digit right. Try the next size when you are ready.' : 'Everything you wrote is right. Next time, go a little further.' });
+
+  const drill = [...new Set(views.filter((v) => v.k === 'bad' || v.k === 'empty').flatMap((v) => (v.k === 'bad' && isPair(v.got) && st.cards[v.got] ? [v.want, v.got] : [v.want])))];
+  const insta = [...new Set(facts.peekRight.map((v) => v.want))].filter((n) => !drill.includes(n));
+
   return (
     <div class="nx-result">
-      <div class="nx-score">
-        <span class="tag">{r.abandoned ? 'Stopped early' : 'Points'}</span>
-        <span class="dk">{sc.score}</span>
-        <span class="dsub">{sc.right} digits right · reached {r.reached} of {r.digits.length}</span>
-      </div>
       <div class="kpis nx-3">
-        <div class="kpi"><b>{clock(r.memMs)}</b><span>memorised{r.timeUp ? ', time up' : ''}</span></div>
-        <div class="kpi"><b>{pics ? (r.memMs / 1000 / pics).toFixed(1) : '–'} s</b><span>per picture</span></div>
-        <div class="kpi"><b>{digitsPerMin(r) || '–'}</b><span>digits / min</span></div>
+        <div class="kpi"><b class="nx-pts">{sc.score}</b><span>{r.abandoned ? 'points, stopped early' : 'points'}</span></div>
+        <div class="kpi"><b>{sc.right}/{r.reached}</b><span>digits right</span></div>
+        {r.hints
+          ? <div class="kpi"><b class="nx-pkn">{peeks}</b><span>peek{peeks === 1 ? '' : 's'}</span></div>
+          : <div class="kpi"><b>{digitsPerMin(r) || '–'}</b><span>digits / min</span></div>}
       </div>
+      <p class="muted small nx-sub">Memorised {clock(r.memMs)}{r.timeUp ? ', time up' : ''} · {pics ? (r.memMs / 1000 / pics).toFixed(1) : '–'} s per picture · {digitsPerMin(r) || '–'} digits/min</p>
 
-      <p class="lbl">Rows</p>
-      {sc.rows.length ? (
-        <div class="nx-list">
-          {sc.rows.map((x) => (
-            <div class={`nx-li ${x.pts === 0 ? 'zero' : x.err ? 'half' : 'good'}`} key={x.r}>
-              <span class="k">Row {x.r + 1}</span>
-              <span class="v">{x.err === 0 ? 'clean' : `${x.err} mistake${x.err > 1 ? 's' : ''}`}{x.upto < ROW ? ` · ${x.upto} written` : ''}</span>
-              <span class="p">{x.pts}</span>
-            </div>
-          ))}
-        </div>
-      ) : <p class="muted small">Nothing written.</p>}
-
-      <p class="lbl">Pairs to fix</p>
-      {wrong.length ? (
-        <>
-          <div class="nx-list">
-            {wrong.slice(0, 12).map((w, i) => {
-              const want = w.slice(0, 2);
-              const got = w.slice(3);
-              return (
-                <div class="nx-li" key={i}>
-                  <span class="k">{want}</span>
-                  <span class="v">{pic(st.cards[want])}</span>
-                  <span class="p bad">{got === '__' ? 'blank' : `wrote ${got.replace(/_/g, '·')}`}{/^\d\d$/.test(got) && st.cards[got] ? ` ${st.cards[got].emoji || ''}` : ''}</span>
-                </div>
-              );
+      <div class="nx-jh">
+        <p class="lbl">Your journey · tap a stop</p>
+        <button class={`nx-ib${answers ? ' on' : ''}`} aria-pressed={answers} aria-label="Show the right answers" onClick={() => setAnswers(!answers)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5l1.8 1.8L8.5 5M3.5 13.5l1.8 1.8 3.2-3.3M12 7h9M12 14h9M12 20h9" /></svg>
+        </button>
+      </div>
+      {range(shownRows).map((ri) => (
+        <div class="nx-row" key={ri}>
+          <div class="nx-rl">Row {ri + 1}</div>
+          <div class="nx-sg">
+            {range(ROW / GROUP).map((j) => {
+              const g = ri * (ROW / GROUP) + j;
+              return <StopTile key={g} a={views[2 * g]} b={views[2 * g + 1]} sel={g === sel} answers={answers} onPick={() => setSel(g)} label={`${stopLabel(g)}${r.stops ? `, stop ${g + 1}` : ''}`} />;
             })}
           </div>
-          <button class="btn" onClick={() => start({ focus: 'list', cards: wrongNs })}>Drill {cardsWord(wrongNs.length)}</button>
-        </>
-      ) : <p class="muted small">{sc.written ? 'No wrong pairs. Clean!' : 'Nothing written.'}</p>}
+        </div>
+      ))}
+      <div class="nx-legend">
+        <span><i class="c ok" />right</span>
+        <span><i class="c peek" />right after a peek</span>
+        <span><i class="c bad" />wrong</span>
+        <span><i class="c empty" />empty</span>
+        <span><i class="c not" />not reached</span>
+      </div>
 
-      {slow.length > 0 && (
+      <div class="nx-det">
+        <div class="hd"><b>{r.stops && r.journey.length ? `Stop ${sel + 1} · ${stopName(r.journey, sel)}` : `Stop ${sel + 1}`}</b>{selMs > 0 && <span>{secs(selMs)} here{facts.slowest?.g === sel ? ' · slowest' : ''}</span>}</div>
+        <p class="nx-note">{note}</p>
+        {pv.map((v) => {
+          let sub = 'Written right';
+          if (v.k === 'peek') sub = 'Peeked while memorising, then right';
+          if (v.k === 'bad') sub = `You wrote ${shownGot(v)}${isPair(v.got) && st.cards[v.got] ? ` ${pic(st.cards[v.got])}` : ''}${v.peeked ? ' · after a peek' : ''}`;
+          if (v.k === 'empty') sub = v.peeked ? 'Nothing written · after a peek' : 'Nothing written';
+          if (v.k === 'not') sub = 'Memorising stopped before this stop';
+          const tag = v.k === 'bad' && v.swap ? 'Swapped' : v.k === 'bad' ? 'Mixed up' : STATE_LABEL[v.k];
+          const c = st.cards[v.want];
+          return (
+            <div class="dp" key={v.i}>
+              <span class="n">{v.want}</span>
+              <span class="e" aria-hidden="true">{c?.emoji || ''}</span>
+              <span class="t"><b>{c?.title || ''}</b><small>{sub}</small></span>
+              <span class={`tg ${v.k}`}>{tag}</span>
+            </div>
+          );
+        })}
+        {stopDrill.length > 0 && <button class="btn solid" onClick={() => start({ focus: 'list', cards: stopDrill })}>Drill {stopDrill.join(' + ')}</button>}
+      </div>
+
+      {sc.rows.length > 0 && (
         <>
-          <p class="lbl">Slowest stops</p>
-          <div class="nx-list">
-            {slow.map((x) => {
-              const d = r.digits.slice(x.g * GROUP, x.g * GROUP + GROUP);
-              return (
-                <div class="nx-li" key={x.g}>
-                  <span class="k">{d}</span>
-                  <span class="v">{pic(st.cards[d.slice(0, 2)])} · {pic(st.cards[d.slice(2)])}{r.stops ? ` · ${stopName(r.journey, x.g)}` : ''}</span>
-                  <span class="p">{secs(x.t)}</span>
-                </div>
-              );
-            })}
+          <p class="lbl">Rows</p>
+          <div class="nx-rows">
+            {sc.rows.map((x) => (
+              <div class="kpi" key={x.r}>
+                <b>Row {x.r + 1} · <span class={x.pts === 0 ? 'z' : x.err ? 'h' : 'g'}>{x.pts}</span></b>
+                <span>{x.err === 0 ? (x.upto < ROW ? `${x.upto} written, all right` : 'clean') : x.err === 1 ? '1 mistake halved it' : `${x.err} mistakes made it 0`}</span>
+              </div>
+            ))}
           </div>
         </>
       )}
 
-      <p class="lbl">The sheet</p>
-      <div class="nx-sheet">
-        {range(shown / ROW).map((ri) => (
-          <div class="nx-row" key={ri}>
-            <div class="nx-rl">Row {ri + 1}</div>
-            <div class="nx-ln">
-              {range(ROW / GROUP).map((j) => {
-                const gi = ri * (ROW / GROUP) + j;
-                return (
-                  <span class="nx-cg" key={gi}>
-                    {range(GROUP).map((k) => {
-                      const c = gi * GROUP + k;
-                      const a = r.answer[c];
-                      const d = r.digits[c];
-                      const cls = isBlank(a) ? 'miss' : a === d ? 'ok' : 'bad';
-                      return <span key={c} class={`nx-c ${cls}`} title={cls === 'bad' ? `you wrote ${a}` : undefined}>{d}</span>;
-                    })}
-                  </span>
-                );
-              })}
-            </div>
+      {coach.length > 0 && (
+        <>
+          <p class="lbl">Coach</p>
+          <div class="nx-co">
+            {coach.slice(0, 4).map((x, i) => <div key={i}><i>{i + 1}</i><span><b>{x.b}</b> {x.t}</span></div>)}
           </div>
-        ))}
-      </div>
-      <p class="muted small">Green right, red wrong (the right digit is shown), grey not written.</p>
+        </>
+      )}
+      {drill.length > 0 && <button class="btn solid" onClick={() => start({ focus: 'list', cards: drill })}>Drill {cardsWord(drill.length)}</button>}
+      {insta.length > 0 && <button class="btn" onClick={() => start({ focus: 'list', cards: insta, speed: 'insta' })}>Insta drill the {insta.length === 1 ? 'one' : insta.length} you peeked</button>}
     </div>
   );
 }

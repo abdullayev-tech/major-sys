@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellTimes, groupTimes, missedPairs, nextSize, pairStats, scoreSheet, slowPairs, wrongPairs } from '../src/core/numbers';
+import { cellTimes, groupTimes, missedPairs, nextSize, pairStats, pairViews, peekedOften, peekedPairs, scoreSheet, sheetFacts, slowPairs, wrongPairs } from '../src/core/numbers';
 import { rankForDaily } from '../src/core/daily';
 import { applyAnswer, blankFacet } from '../src/core/memory';
 import { DEFAULT_SETTINGS } from '../src/core/store';
@@ -92,5 +92,46 @@ describe('sheets feed the Daily 3 suggestions', () => {
     const c = { facets, settings: DEFAULT_SETTINGS, k: 1, now: Date.now(), newToday: 0, sheetPairs: { '78': { miss: 3, slowMs: null } } };
     const top = rankForDaily(c)[0];
     expect(top).toMatchObject({ n: '78', why: 'Written wrong on sheets 3×' });
+  });
+});
+
+describe('picture hints and the result screen', () => {
+  // the lab's sample: 2 rows, reached 64 digits; 47 written as 41, 57 as 75, stop 14 left empty; peeked 47, 99, 46, 68
+  const digits = '78924705386114992683703155086319428710642946910357228540167334680295491177503624';
+  const answer = '7892410538611499268370315508631942871064294691037522____16733468' + '_'.repeat(16);
+  const peekLog: [number, number, number][] = [[3000, 2, 1], [3500, 2, 0], [9000, 7, 1], [40000, 21, 1], [60000, 31, 1], [60500, 31, 0], [61000, 31, 1]];
+  const r = run({ digits, answer, reached: 64, hints: true, peekLog });
+
+  it('a pair counts as peeked once, however often it was shown', () => {
+    expect([...peekedPairs(r)].sort((a, b) => a - b)).toEqual([2, 7, 21, 31]);
+    expect(peekedPairs(run({})).size).toBe(0); // sheets from before hints
+  });
+  it('says how each pair came back', () => {
+    const v = pairViews(r);
+    expect(v[0]).toMatchObject({ want: '78', k: 'ok', peeked: false });
+    expect(v[2]).toMatchObject({ want: '47', got: '41', k: 'bad', peeked: true, swap: false });
+    expect(v[7]).toMatchObject({ want: '99', k: 'peek' });
+    expect(v[24]).toMatchObject({ want: '57', got: '75', k: 'bad', swap: true });
+    expect(v[26]).toMatchObject({ want: '85', k: 'empty' });
+    expect(v[32]).toMatchObject({ want: '02', k: 'not' });
+    // stopped while memorising: nothing was asked back, so nothing is "empty"
+    expect(pairViews(run({ digits, answer: '_'.repeat(80), reached: 64, recallAt: 0 })).every((x) => x.k === 'not')).toBe(true);
+  });
+  it('finds what cost points', () => {
+    const f = sheetFacts(r);
+    expect(f.lost).toBe(44); // clean it would be 40 + 24, it scored 20
+    expect(f.rowsHalved).toEqual([0]);
+    expect(f.peekWrong.map((x) => x.want)).toEqual(['47']);
+    expect(f.swaps.map((x) => x.want)).toEqual(['57']);
+    expect(f.mixes).toEqual([]);
+    expect(f.lostStops).toEqual([13]);
+    expect(f.empties).toEqual([]);
+    expect(f.peekRight.map((x) => x.want)).toEqual(['99', '46', '68']);
+  });
+  it('counts peeks per pair across sheets', () => {
+    const st = pairStats([r, { ...r, id: 'n2' }]);
+    expect(st['47']).toMatchObject({ peeks: 2, peekMiss: 2 });
+    expect(st['99']).toMatchObject({ peeks: 2, peekMiss: 0 });
+    expect(peekedOften(st).map((p) => p.n).slice(0, 1)).toEqual(['47']);
   });
 });

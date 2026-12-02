@@ -12,7 +12,7 @@ import { repairCard, upgradeCard, type Backup, type Change } from './io';
 import { applyAnswer, blankFacet, replay, type Answer, type Tuning } from './memory';
 import type { Ctx } from './scheduler';
 import { dailyReps, dayOf, REP_GAPS } from './daily';
-import { JOURNEY_EXAMPLE, missedPairs, pairStats, slowPairs } from './numbers';
+import { JOURNEY_EXAMPLE, missedPairs, pairStats, peekedOften, slowPairs } from './numbers';
 import type { AppEvent, Card, DailyPick, Dir, DirSetting, Drill, Facet, Focus, Meta, Mode, Review, Session, Settings, SheetRun, Speed } from './types';
 import { DAY, NUMS } from './types';
 
@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rangeFrom: 0, rangeTo: 99, instaMs: 3000, readMs: 1000, retention: 0.9, maxIvDays: 365,
   letters: ['V', 'T', 'N', 'M', 'X', 'S', 'G', 'Z', 'B', 'Q'], theme: 'system', haptics: true,
   reminders: { enabled: false, times: ['09:00', '20:30'], onlyWhenDue: true, wave: true, waveSize: 10, quietFrom: '22:30', quietTo: '08:00' },
-  sheet: { rows: 1, mins: 5, stops: false, journey: JOURNEY_EXAMPLE },
+  sheet: { rows: 1, mins: 5, stops: false, journey: JOURNEY_EXAMPLE, hints: true },
 };
 const DEFAULT_META: Meta = { k: 1, kN: 0, kFitAt: 0, installedAt: 0, lastBackupAt: 0, schema: 1 };
 
@@ -192,6 +192,7 @@ function sheetSignals(now: number): NonNullable<Ctx['sheetPairs']> {
   const v: NonNullable<Ctx['sheetPairs']> = {};
   for (const p of missedPairs(st)) v[p.n] = { miss: p.miss, slowMs: null };
   for (const p of slowPairs(st)) v[p.n] = { miss: v[p.n]?.miss || 0, slowMs: p.paceMs };
+  for (const p of peekedOften(st, 2)) v[p.n] = { miss: v[p.n]?.miss || 0, slowMs: v[p.n]?.slowMs ?? null, peeks: p.peeks };
   sheetCache = { key, v };
   return v;
 }
