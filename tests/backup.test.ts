@@ -87,6 +87,28 @@ describe('moving between versions', () => {
     expect(S.cards['74'].title).toBe('My shark');
     expect(S.cards['81'].emoji).toBe('⛩️');
     expect(S.cards['92'].title).toBe('Owl');
+    expect(S.cards['71']).toMatchObject({ title: 'Zontik', emoji: '☂️' }); // V8
+    expect(S.cards['09'].watch).not.toMatch(/71/);
+  });
+  it('V7 to V8: 71 becomes Zontik and is learned fresh, unless the player renamed it', async () => {
+    const t = Date.now() - 86_400_000;
+    const make = (edit: boolean): Backup => {
+      const cards = defaultCards().map((c) => (c.n === '71'
+        ? { ...c, title: edit ? 'My fox' : 'Nick Wilde', link: 'Zootopia spells Z-T', emoji: '👔' }
+        : c.n === '09' ? { ...c, watch: 'Nick Wilde at 71 is also a fox: Kurama is the giant orange one with nine tails.' } : c));
+      return {
+        app: 'major-sys', schema: 1, exportedAt: new Date(t).toISOString(),
+        settings: {}, meta: { k: 0.9, kN: 60, kFitAt: Date.now(), installedAt: t - 9e8, resets: {}, cardsV: 7 },
+        tables: { cards, reviews: [answer('71', t), answer('09', t + 1)], sessions: [], events: [], drills: [] },
+      };
+    };
+    await restoreBackup(make(false));
+    expect(S.cards['71']).toMatchObject({ title: 'Zontik', emoji: '☂️', link: 'Zontik sounds like Z-T (zon-TIK)' });
+    expect(S.facets['71:n2i']).toBeUndefined();                // new picture: learned fresh
+    expect(S.cards['09'].watch).toBe('Kurama is the giant orange fox with nine tails.');
+    expect(S.facets['09:n2i']?.reps).toBe(1);                  // same picture: memory kept
+    await restoreBackup(make(true));
+    expect(S.cards['71'].title).toBe('My fox');                // the player's own card stays
   });
   it('sheets travel in the one backup file, every logged action included', async () => {
     const sheet = {

@@ -157,7 +157,7 @@ export interface SheetRun {
   recallLog: [number, number, string][]; // [ms since writing started, cell, key]: digit, 'x' delete, 's' skip, 'c' moved there
   abandoned: boolean;     // stopped before finishing
   hints?: boolean;        // picture hints were on: the stop's two numbers above Next, tap one to see its picture
-  peekLog?: [number, number, number][];  // [ms since start, pair (0 = digits 1-2), 1 shown | 0 hidden again]
+  peekLog?: [number, number, number][];  // [ms since start, pair (0 = digits 1-2), 1 shown | 0 hidden again | 2 asked first (you know it well) | 3 cancelled]
 }
 
 export interface SheetPrefs {

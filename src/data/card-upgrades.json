@@ -1,6 +1,6 @@
 {
- "version": 7,
- "note": "Each step lists the cards that changed in that version, as the version before had them (title and link, plus emoji when only the emoji changed). A card still exactly like that is upgraded to the current built-in card; a changed link means a new picture, so its memory starts again. Cards the player changed themselves are left alone.",
+ "version": 8,
+ "note": "Owner update of 2026-12-02: 71 Zontik (umbrella) instead of Nick Wilde; 09 no longer warns about the fox at 71.",
  "steps": [
   {
    "version": 5,
@@ -217,6 +217,22 @@
      "title": "Tower of Pisa",
      "link": "Italy's code is +39",
      "emoji": "🇮🇹"
+    }
+   }
+  },
+  {
+   "version": 8,
+   "note": "Owner update of 2026-12-02: 71 Zontik (umbrella) instead of Nick Wilde; 09 no longer warns about the fox at 71.",
+   "from": {
+    "71": {
+     "title": "Nick Wilde",
+     "link": "Zootopia spells Z-T",
+     "emoji": "👔"
+    },
+    "09": {
+     "title": "Kurama",
+     "link": "nine tails",
+     "emoji": "🦊"
     }
    }
   }

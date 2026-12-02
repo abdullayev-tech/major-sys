@@ -12,6 +12,7 @@ import {
   pairStats, pairViews, peekedOften, peekedPairs, scoreSheet, sheetFacts, slowPairs, stopName, wrongPairs,
 } from '../core/numbers';
 import type { PairView } from '../core/numbers';
+import { cardKnow } from '../core/memory';
 import { buzz } from '../core/platform';
 import { S, logEvent, saveSettings, saveSheet, useStore } from '../core/store';
 import type { SheetPrefs, SheetRun } from '../core/types';
@@ -199,6 +200,20 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
   const saveT = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
   const shown = useRef<Set<number>>(new Set()); // pairs whose picture is showing now (picture hints)
+  // pairs you know well: a strong card (score 80+) that recent sheets haven't shown you missing or peeking at
+  const strong = useRef<Set<string> | null>(null);
+  const knowsWell = (n: string) => {
+    if (!strong.current) {
+      const now = Date.now();
+      const recent = pairStats(S.sheets.filter((x) => x.id !== r.id), now - 14 * 86_400_000);
+      strong.current = new Set(Object.keys(S.cards).filter((c) => {
+        const k = cardKnow(c, S.facets, now, S.meta.k);
+        const sh = recent[c];
+        return (k.score ?? 0) >= 80 && !(sh && (sh.miss > 0 || sh.peeks > 0));
+      }));
+    }
+    return strong.current.has(n);
+  };
   const justPeeked = useRef(-1);
   const armed = useArmed(phase);
 
@@ -246,18 +261,36 @@ export function SheetSession({ onExit, onAgain, start }: { onExit: () => void; o
   };
 
   // picture hints: show or hide one pair's picture; every tap is kept
-  const peek = (pi: number) => {
+  const peekLog = (pi: number, v: number) => (r.peekLog ??= []).push([Date.now() - r.startedAt, pi, v]);
+  const toggleShown = (pi: number) => {
     if (r.recallAt) return;
     const on = !shown.current.has(pi);
     if (on) shown.current.add(pi); else shown.current.delete(pi);
-    (r.peekLog ??= []).push([Date.now() - r.startedAt, pi, on ? 1 : 0]);
+    peekLog(pi, on ? 1 : 0);
     justPeeked.current = pi;
     persist();
     redraw((x) => x + 1);
   };
+  // A number you know well is probably a slip of the thumb: ask before showing its picture.
+  const peek = (pi: number) => {
+    if (r.recallAt) return;
+    const n = r.digits.slice(pi * 2, pi * 2 + 2);
+    if (shown.current.has(pi) || !knowsWell(n)) { toggleShown(pi); return; }
+    peekLog(pi, 2);
+    persist();
+    openSheet(
+      <div>
+        <h2>Show {n}?</h2>
+        <p class="muted">You know {n} well. If you tapped it by mistake, cancel and its picture stays hidden.</p>
+        <button class="btn solid" onClick={() => { closeSheet(); peekLog(pi, 3); persist(); }}>Cancel</button>
+        <button class="btn" onClick={() => { closeSheet(); toggleShown(pi); }}>Show the picture</button>
+      </div>,
+    );
+  };
 
   const toRecall = (timeUp: boolean) => {
     if (r.recallAt) return;
+    closeSheet(); // a "Show 47?" question left open when the clock ends
     const now = Date.now();
     r.memMs = Math.min(now - r.startedAt, r.limitMs);
     r.memLog.push([now - r.startedAt, -1]);
